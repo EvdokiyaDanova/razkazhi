@@ -147,7 +147,7 @@ const MIN = { scale: .15, one: .3, many: .5, short: .6, long: 2, voice: 1.5 };
 const mins = q => MIN[q.t] + (q.why ? .5 : 0);
 let Q = [], S = [];
 function build() {
-  S = SECTIONS;
+  S = SECTIONS.filter(s => !s.off); if (P && P.ns !== S.length) { P.ns = S.length; P.pos = 0 } // сменят ли се разделите, мястото се търси наново
   Q = S.flatMap((s, n) => s.q.map((q, j) => ({ ...q, s, n, j })));
 }
 const A = id => P.a[id] || {};
@@ -158,16 +158,18 @@ const sum = l => Math.round(l.reduce((s, q) => s + mins(q), 0));
 const left = k => { const l = Q.slice(k).filter(q => !filled(q)); return l.length ? 'Остават ' + span(sum(l)) : 'Мина през всичко' };
 const count = () => Q.filter(filled).length, pct = () => Math.round(100 * count() / Q.length);
 const qn = n => n === 1 ? '1 въпрос' : n + ' въпроса';
-const total = () => Math.round(sum(SECTIONS.flatMap(s => s.q)) / 5) * 5;
+const total = () => Math.round(sum(SECTIONS.filter(s => !s.off).flatMap(s => s.q)) / 5) * 5;
 
 /* --- екрани --- */
 function show(...k) {
-  stopAll(); M.dataset.s = ''; M.replaceChildren(...k.flat(9).filter(Boolean)); scrollTo(0, 0);
+  stopAll(); M.dataset.s = ''; M.replaceChildren(...k.flat(9).filter(Boolean)); growAll(); scrollTo(0, 0);
   if (!atHome && !history.state?.dd) history.pushState({ dd: 1 }, '');
   const h = M.querySelector('h1,h2'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }) }
 }
 addEventListener('popstate', () => { if (!atHome) $('#ft').hidden ? home() : leave(() => i ? go(i - 1) : sections()) });
-const bars = (b, start) => { atHome = !!start; $('#hd').hidden = !b; $('#ft').hidden = !b };
+let lk = ''; // ключът за бутона „Линк“ горе
+const top1 = k => { lk = k || ''; $('#link').hidden = !lk; $('#hd').hidden = !lk };
+const bars = (b, start) => { atHome = !!start; top1(P?.key); $('#hq').hidden = $('#menu').hidden = !b; $('#ft').hidden = !b };
 
 const UA = navigator.userAgent, IOS = /iPhone|iPad/.test(UA), AND = /Android/.test(UA);
 const inApp = /; wv\)|Viber|FBAN|FBAV|Instagram/i.test(UA) || (IOS && !/Safari\//.test(UA));
@@ -179,18 +181,18 @@ function home(msg) {
     P = d; build(); const x = count();
     list.push(btn(d.name ? `${x ? 'Продължи' : 'Започни'}: ${d.name}${x ? `, отговорени ${x} от ${Q.length}` : ''}` : 'Започни', 'full p', () => openP(d.id)));
   }
-  P = null;
+  P = null; top1(ppl.length === 1 && ppl[0].key);
   show(
     typeof msg === 'string' && el('div', { cls: 'note' }, msg), ppl.length ? [el('h1', {}, 'Радвам се да те видя'), list, btn('Създай профил за друг човек', 'full', () => hello())] : ask(),
-    el('p', {}, 'От отговорите ти близките могат да направят програма, която говори като теб. Ти решаваш дали да я има.'),
+    el('p', {}, 'От отговорите ти близките могат да направят програма, която говори като теб. Отговаряй само на каквото искаш.'),
     el('p', {}, 'Натискаш, пишеш или просто говориш. Всичко се запазва само. Спираш, когато искаш, и продължаваш друг ден от същия линк.'),
-    el('p', {}, `Цялата е ${span(total())}. Най-важното е в началото. Отговаряй само на каквото искаш.`),
+    el('p', {}, `Цялата е ${span(total())}. Най-важното е в началото.`),
     inApp && el('div', { cls: 'note' }, el('b', {}, 'По-удобно е в браузъра. '), 'Тук микрофонът може да не работи. ',
       AND && location.protocol === 'https:' && !mine() && el('p', {}, el('a', { href: 'intent://' + BASE.slice(8) + '#Intent;scheme=https;package=com.android.chrome;end' }, 'Отвори в Chrome')),
       el('p', {}, IOS ? 'Натисни знака за споделяне или компаса и избери „Отвори в Safari“.' : 'Ако не стане, натисни трите точки горе и избери „Отвори в Chrome“.'), copyBtn(location.href)),
     size(), !ppl.length && el('p', { cls: 'sm mut' }, 'Вече имаш профил от друг телефон? Отвори личния линк, който си си запазил или запазила.'),
     el('div', { cls: 'card' }, el('h2', {}, 'Къде отиват отговорите?'),
-      el('p', {}, 'Заключват се още в телефона и се пазят в база данни. Използва ги алгоритъм, който от тях прави твоя дигитален двойник. Достъп до базата има само този, който поддържа анкетата.'),
+      el('p', {}, 'Заключват се още в телефона и се пазят в база данни. Използва ги алгоритъм, който от тях прави твоя дигитален двойник. Текстът може да се обработи и от външна услуга с изкуствен интелект. Достъп до базата има само този, който поддържа анкетата.'),
       el('p', {}, 'Можеш да промениш или да изтриеш всичко, когато поискаш.'),
       el('p', {}, 'Ако говориш, вместо да пишеш, звукът отива при Google или Apple, които го превръщат в текст. Същото става и при гласовото писане на клавиатурата. Ако не искаш това, пиши.')));
 }
@@ -209,7 +211,7 @@ const count0 = d => Object.keys(d.a).length;
 function drop(id) { localStorage.removeItem('dd_' + id); LS.set('dd_people', LS.get('dd_people', []).filter(x => x !== id)) }
 function copyBtn(u) { const b = btn('Копирай линка', 'full c', async () => { try { await navigator.clipboard.writeText(u); b.textContent = 'Линкът е копиран' } catch { prompt('Копирай линка:', u) } }); return b }
 function size() {
-  const z = d => { const v = Math.min(28, Math.max(17, LS.get('dd_fs', 20) + d)); LS.set('dd_fs', v); document.documentElement.style.setProperty('--fs', v + 'px') };
+  const z = d => { const v = Math.min(28, Math.max(17, LS.get('dd_fs', 20) + d)); LS.set('dd_fs', v); document.documentElement.style.setProperty('--fs', v + 'px'); growAll() };
   return el('div', { cls: 'row' }, btn('По-дребни букви', 'c', () => z(-2)), btn('По-едри букви', 'c', () => z(2)));
 }
 function openP(id) { P = LS.get('dd_' + id); history.replaceState(history.state, '', '#' + P.key); build(); if (!P.name) return hello(); sections(); sync().then(() => { if (P?.id === id && M.dataset.s === 'list') sections() }) }
@@ -253,15 +255,15 @@ function start(name) {
     btn('Назад', 'full c', () => hello(name)));
 }
 
-/* Личният линк е „паролата“: с него човек влиза от друг телефон. */
-function mylink(f) {
-  bars(false); const u = BASE + '#' + P.key, t = 'Моят личен линк към анкетата. Пазя го само за себе си: ';
-  show(el('h1', {}, 'Запази си личния линк'), el('p', {}, 'На този телефон анкетата те помни. С личния линк ще влезеш и от друг телефон, или ако този се смени.'),
-    el('p', {}, 'Прати го на себе си. Не го давай на други, защото с него се виждат отговорите ти.'),
-    btn('Прати си го по Вайбър', 'full p', () => { location.href = 'viber://forward?text=' + encodeURIComponent(t + u) }),
-    navigator.share && btn('Запази го другаде', 'full', () => navigator.share({ text: t + u }).catch(() => { })), copyBtn(u),
-    btn('Продължи', 'full', f));
-}
+/* Бутонът „Линк“ горе: отваря се върху страницата, без да губиш въпроса. Личният линк е „паролата“, затова поканата е отделно. */
+$('#link').onclick = () => {
+  const d = $('#dl'), part = (h, t, u, msg) => el('div', { cls: 'card' }, el('h2', {}, h), el('p', {}, t), copyBtn(u),
+    btn(navigator.share ? 'Сподели' : 'Прати по Вайбър', 'full c', () => navigator.share ? navigator.share({ text: msg + u }).catch(() => { }) : location.href = 'viber://forward?text=' + encodeURIComponent(msg + u)));
+  d.replaceChildren(part('Моят линк', 'С него се връщаш към твоите отговори от всеки телефон. Пази го само за себе си.', BASE + '#' + lk, 'Моят линк към анкетата, само за мен: '),
+    part('Покани друг човек', 'С този линк всеки си прави свой профил.', BASE, 'Разкажи за себе си: '), btn('Затвори', 'full p', () => d.close()));
+  stopAll(); d.showModal();
+};
+$('#dl').addEventListener('click', e => e.target === e.currentTarget && e.target.close());
 
 /* --- всички въпроси --- */
 const label = (q, a) => q.t === 'scale' ? (a.v != null ? SCALE[a.v] : '') : Array.isArray(a.v) ? a.v.map(x => tx(q.o[x])).join(', ') : a.v != null ? tx(q.o[a.v]) : '';
@@ -281,7 +283,7 @@ function sections() {
         el('summary', {}, el('span', {}, `${n + 1}. ${s.n}`), el('span', { cls: 'mut sm' }, d === qs.length ? '✓ готово' : `${d} от ${qs.length}`)),
         qs.map(q => el('button', { cls: 'qi', on: { click: () => go(Q.indexOf(q)) } }, `${filled(q) ? '✓ ' : ''}${q.j + 1}. ${tx(q.q)}`, el('span', { cls: 'a' }, filled(q) ? brief(q) : 'Без отговор'))));
     }),
-    size(), btn('Моят личен линк', 'full', () => mylink(sections)), btn('Начало', 'full', home),
+    size(), btn('Начало', 'full', home),
     btn('Изтрий всичките ми отговори', 'full del', async () => {
       if (!confirm('Да изтрия ли всичките ти отговори от базата и от този телефон? Това не може да се отмени.')) return;
       const p = P; await busy; try { await api(await kit(p.key), 'wipe') } catch (e) { if (e.status !== 404) return alert('Няма връзка. Нищо не е изтрито. Опитай пак.') }
@@ -296,8 +298,7 @@ function intro(n) {
   show(
     el('p', { cls: 'mut' }, `Раздел ${n + 1} от ${S.length}`), el('h1', {}, s.n), el('p', {}, tx(s.why)),
     el('p', { cls: 'mut' }, `${qn(s.q.length)}, ${span(sum(s.q))}.`),
-    n === 1 && el('div', { cls: 'note' }, `${P.name}, искаш ли да влизаш и от друг телефон? `, btn('Запази личния си линк', 'full c', () => mylink(() => intro(1)))),
-    n > 1 && el('div', { cls: 'note' }, 'Ако вече ти е дошло много, спри тук. Всичко е запазено и ще продължиш точно от това място.'),
+    n > 0 && el('div', { cls: 'note' }, 'Ако вече ти е дошло много, спри тук. Всичко е запазено и ще продължиш точно от това място.'),
     btn(n ? 'Продължавам' : 'Започвам', 'p full', () => go(f)),
     btn(n ? 'Спирам за днес' : 'Виж всички раздели', 'full c', sections));
 }
@@ -324,7 +325,7 @@ function go(k) {
     const clr = btn('Махни отговора', 'full c', () => { delete a.v; delete a.vt; set(); put(); clr.hidden = true }); clr.hidden = multi || a.v == null;
     kids.push(multi && msg, el('div', { role: multi ? 'group' : 'radiogroup', 'aria-labelledby': 'qt' }, bs), clr); set();
   }
-  if (q.t === 'voice') kids.push(recorder(q, a, put));
+  if (q.t === 'voice') kids.push(recorder(q, a, put), ...text(q, a, put, 'Или го напиши:'));
   else if (!o || q.why || q.other) kids.push(...text(q, a, put, o ? (q.other ? 'Друг човек (по желание)' : 'Защо? (по желание)') : null));
   show(kids); head();
 }
@@ -364,10 +365,14 @@ function stopAll() { stopMic?.(); stopRec?.(); TTS?.cancel() }
 const KB = 'Натисни полето, а после микрофона на клавиатурата.';
 const MICOFF = 'Микрофонът е забранен. Натисни знака вляво от адреса най-горе, после „Разрешения“, „Микрофон“ и „Разреши“.';
 const MICERR = { 'not-allowed': MICOFF, 'service-not-allowed': 'Гласовото писане е изключено. ' + KB, network: 'Няма връзка за гласовото писане. Можеш да пишеш.' };
+/* Полето е винаги колкото целия текст: никакво превъртане вътре в него. */
+function grow(t) { if (!t?.isConnected) return; const y = scrollY; t.style.height = 'auto'; t.style.height = t.scrollHeight + 4 + 'px'; scrollTo(0, y) }
+const growAll = () => document.querySelectorAll('textarea').forEach(grow);
+addEventListener('resize', growAll);
 function text(q, a, put, lab) {
-  const ta = el('textarea', { id: 'ta', cls: q.t === 'long' ? '' : 's', 'aria-labelledby': lab ? 'tl' : 'qt', val: a.t || '' }), live = el('div', { cls: 'live', role: 'status' });
+  const ta = el('textarea', { id: 'ta', cls: q.t === 'long' ? '' : 's', 'aria-labelledby': lab ? 'tl' : 'qt', placeholder: 'Пиши тук или натисни бутона отдолу и говори', val: a.t || '' }), live = el('div', { cls: 'live', role: 'status' });
   let on = false, r = null, fails = 0;
-  ta.addEventListener('input', () => { a.t = ta.value; if (a.mic) a.fix = 1; put(); if (on) stop() });
+  ta.addEventListener('input', () => { a.t = ta.value; if (a.mic) a.fix = 1; grow(ta); put(); if (on) stop() });
   const mic = btn('Говори, аз ще пиша', 'mic', () => on ? stop() : begin());
   function stop(m) {
     if (!on) return; on = false; stopMic = null; r.commit(); try { r.stop() } catch { }
@@ -375,7 +380,7 @@ function text(q, a, put, lab) {
   }
   function begin() {
     if (!SR) { live.textContent = 'Този браузър не пише сам по глас. ' + KB; ta.focus(); return }
-    TTS?.cancel(); on = true; fails = 0; stopMic = stop; mic.textContent = 'Спри, казах всичко'; mic.classList.add('on'); live.setAttribute('aria-live', 'off'); live.textContent = 'Слушам те…'; listen();
+    TTS?.cancel(); stopRec?.(); on = true; fails = 0; stopMic = stop; mic.textContent = 'Спри, казах всичко'; mic.classList.add('on'); live.setAttribute('aria-live', 'off'); live.textContent = 'Слушам те…'; listen();
   }
   function listen() { // кратки сесии една след друга: непрекъснатият режим в Chrome за Android повтаря думи
     const me = P, s = r = new SR(), base = ta.value.trimEnd(); let mine = ta.value, last = '';
@@ -383,7 +388,7 @@ function text(q, a, put, lab) {
     const write = f => { // пише само ако никой не е пипал текста междувременно
       if (!f || P !== me || (me.a[q.id]?.t || '') !== mine || mine === (base ? base + ' ' : '') + f) return;
       const cap = !base || /[.!?…]$/.test(base);
-      ta.value = mine = (base ? base + ' ' : '') + (cap ? f[0].toUpperCase() + f.slice(1) : f); ta.scrollTop = ta.scrollHeight;
+      ta.value = mine = (base ? base + ' ' : '') + (cap ? f[0].toUpperCase() + f.slice(1) : f); grow(ta); mic.scrollIntoView({ block: 'nearest' });
       a.t = mine; a.mic = 1; me.a[q.id] = { ...a, at: new Date().toISOString() }; save(); if (!$('#ft').hidden && Q[i]?.id === q.id) head();
     };
     s.commit = () => write(last);
@@ -401,7 +406,7 @@ function text(q, a, put, lab) {
     };
     try { s.start() } catch { stop('Микрофонът не тръгна. ' + KB) }
   }
-  return [lab && el('label', { id: 'tl', for: 'ta' }, lab), mic, live, ta, el('button', { cls: 'full c kb', on: { click: () => ta.blur() } }, 'Готово с писането')];
+  return [lab && el('label', { id: 'tl', for: 'ta' }, lab), ta, el('button', { cls: 'full c kb', on: { mousedown: e => e.preventDefault(), click: () => ta.blur() } }, 'Готово с писането'), mic, live];
 }
 
 /* --- запис на самия глас --- */
@@ -412,7 +417,7 @@ function recorder(q, a, put) {
   const b = btn(a.voice ? 'Запиши наново' : 'Запиши гласа ми', 'mic', async () => {
     if (mr) return mr.stop(); if (busy) return;
     if (!window.MediaRecorder || !navigator.mediaDevices) { st.textContent = 'Този телефон не може да записва тук. Изпрати гласово съобщение направо във Вайбър.'; return }
-    if (a.voice && !confirm('Вече има запис. Новият ще го замени. Да започна ли?')) return;
+    stopMic?.(); if (a.voice && !confirm('Вече има запис. Новият ще го замени. Да започна ли?')) return;
     busy = true; let s, rec; const c = [];
     try { s = await navigator.mediaDevices.getUserMedia({ audio: true }); const mt = ['audio/mp4', 'audio/webm'].find(t => MediaRecorder.isTypeSupported?.(t)); rec = new MediaRecorder(s, { audioBitsPerSecond: 64000, ...(mt && { mimeType: mt }) }) }
     catch { free(s); st.textContent = MICOFF; return } finally { busy = false }
@@ -441,3 +446,6 @@ function recorder(q, a, put) {
 }
 
 document.documentElement.style.setProperty('--fs', LS.get('dd_fs', 20) + 'px'); TTS?.getVoices(); enter(); addEventListener('hashchange', () => location.reload());
+/* Когато клавиатурата закрива долните бутони (iPhone), те се вдигат над нея. */
+const vv = window.visualViewport, lift = () => { const d = vv.scale > 1.05 ? 0 : innerHeight - vv.height - vv.offsetTop; $('#ft').style.transform = d > 80 ? `translateY(${-d}px)` : '' };
+if (vv) { vv.addEventListener('resize', lift); vv.addEventListener('scroll', lift) }
