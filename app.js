@@ -194,7 +194,7 @@ function home(msg) {
     el('div', { cls: 'card' }, el('h2', {}, 'Къде отиват отговорите?'),
       el('p', {}, 'Заключват се още в телефона и се пазят в база данни. Използва ги алгоритъм, който от тях прави твоя дигитален двойник. Текстът може да се обработи и от външна услуга с изкуствен интелект. Достъп до базата има само този, който поддържа анкетата.'),
       el('p', {}, 'Можеш да промениш или да изтриеш всичко, когато поискаш.'),
-      el('p', {}, 'Ако говориш, вместо да пишеш, звукът отива при Google или Apple, които го превръщат в текст. Същото става и при гласовото писане на клавиатурата. Ако не искаш това, пиши.')));
+      el('p', {}, 'Ако говориш, вместо да пишеш, гласът ти отива при ElevenLabs, които го превръщат в текст. Ако те не работят в момента, това го правят Google или Apple. Ако не искаш това, пиши.')));
 }
 /* Отваря личния линк: нов телефон или стар, отговорите идват от базата. */
 async function enter() {
@@ -369,11 +369,59 @@ const MICERR = { 'not-allowed': MICOFF, 'service-not-allowed': 'Гласовот
 function grow(t) { if (!t?.isConnected) return; const y = scrollY; t.style.height = 'auto'; t.style.height = t.scrollHeight + 4 + 'px'; scrollTo(0, y) }
 const growAll = () => document.querySelectorAll('textarea').forEach(grow);
 addEventListener('resize', growAll);
+/* По-точният говор към текст: записът се пази в телефона, докато не се върне текстът, за да не се загуби казаното. */
+const boxes = {}; let sttOk = false, hearing = null;
+const stt = o => fetch(SB.url + '/functions/v1/stt', { cache: 'no-store', ...o, headers: { apikey: SB.key, ...o?.headers } });
+stt().then(r => r.ok && r.json()).then(d => { sttOk = !!d?.ok; hearAll() }).catch(() => { });
+async function tapeRec(alive, done) {
+  const s = await navigator.mediaDevices.getUserMedia({ audio: true }), off = () => s.getTracks().forEach(t => t.stop()); if (!alive()) return off(), null;
+  const mt = ['audio/webm', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported?.(t)), r = new MediaRecorder(s, { audioBitsPerSecond: 48000, ...(mt && { mimeType: mt }) }), c = [];
+  const lock = await navigator.wakeLock?.request('screen').catch(() => null), end = () => r.state !== 'inactive' && r.stop();
+  r.ondataavailable = e => c.push(e.data); r.onstop = () => { off(); lock?.release(); const f = new Blob(c, { type: r.mimeType }); done(f.size > 500 ? f : null) };
+  r.start(1000); setTimeout(end, 15 * 6e4); return end;
+}
+async function hear(id, q, f, rep) {
+  const v = rid(); try { await vox('put', 'stt' + v, f) } catch { const b = boxes[q]; if (b) b.live.textContent = 'Записът не се запази. Паметта на телефона може да е пълна.'; return }
+  LS.set('dd_stt', [...LS.get('dd_stt', []), { id, q, v, rep }]); if (hearing) await hearing; return hearAll();
+}
+const hearAll = () => hearing ??= (async () => {
+  for (const j of LS.get('dd_stt', [])) {
+    const b = boxes[j.q], open = b?.ta.isConnected && P?.id === j.id, tell = t => { if (open) b.live.textContent = t }, drop1 = async () => { LS.set('dd_stt', LS.get('dd_stt', []).filter(x => x.v !== j.v)); await vox('del', 'stt' + j.v).catch(() => { }) };
+    const d = LS.get('dd_' + j.id), f = d && await vox('get', 'stt' + j.v).catch(() => null); if (!f) { await drop1(); continue }
+    let t; try {
+      const K = await kit(d.key), r = await stt({ method: 'POST', headers: { 'Content-Type': f.type || 'audio/webm', 'x-p': K.id, 'x-k': K.auth }, body: f });
+      if (r.ok) t = (await r.json()).text; else if ([413, 422, 403, 404].includes(r.status)) { tell('Този запис не стана на текст. Опитай пак.'); await drop1(); continue }
+      else { if (r.status === 503) sttOk = false; tell(r.status === 429 ? 'За днес има много записи. Този ще стане на текст утре. Можеш да пишеш.' : 'Записано е. Ще стане на текст по-късно. Можеш да продължиш.'); continue }
+    } catch { tell('Записано е. Ще стане на текст, щом има интернет. Можеш да продължиш.'); break }
+    await drop1(); if (!t) { tell('Не чух думи. Опитай пак.'); continue }
+    const now = boxes[j.q]; if (now?.ta.isConnected && P?.id === j.id) { now.add(t, j.rep); continue }
+    // човекът вече е на друг въпрос: текстът отива при своя
+    const me = P?.id === j.id ? P : LS.get('dd_' + j.id), a = { ...(me?.a[j.q] || {}) }; if (!me || j.q[0] === '_') continue;
+    const old = j.rep && a.mic && !a.fix ? '' : (a.t || '').trimEnd(); a.t = (old ? old + ' ' : '') + t; a.mic = 1; a.at = new Date().toISOString(); me.a[j.q] = a;
+    if (me === P) { save(); const x = Q.find(x => x.id === j.q); if (x && !needs(x)) commit(x) } else { me.at = a.at; LS.set('dd_' + j.id, me) }
+  }
+})().finally(() => hearing = null);
+addEventListener('online', () => hearAll()); setInterval(() => LS.get('dd_stt', []).length && hearAll(), 6e4);
 function text(q, a, put, lab) {
   const ta = el('textarea', { id: 'ta', cls: q.t === 'long' ? '' : 's', 'aria-labelledby': lab ? 'tl' : 'qt', placeholder: 'Пиши тук или натисни бутона отдолу и говори', val: a.t || '' }), live = el('div', { cls: 'live', role: 'status' });
   let on = false, r = null, fails = 0;
   ta.addEventListener('input', () => { a.t = ta.value; if (a.mic) a.fix = 1; grow(ta); put(); if (on) stop() });
-  const mic = btn('Говори, аз ще пиша', 'mic', () => on ? stop() : begin());
+  boxes[q.id] = { ta, live, add: (t, rep) => { // идва готов текст от говора
+    const old = rep && a.mic && !a.fix ? '' : ta.value.trimEnd(); ta.value = a.t = (old ? old + ' ' : '') + t; a.mic = 1; grow(ta); put(); live.textContent = 'Прочети го и поправи, ако има грешка.' } };
+  let tape = null;
+  const mic = btn('Говори, аз ще пиша', 'mic', async () => {
+    if (on) return stop(); if (tape === 1) return; if (tape) return tape();
+    if (!sttOk || !window.MediaRecorder || !navigator.mediaDevices) return begin();
+    TTS?.cancel(); stopRec?.(); tape = 1; const me = P, t0 = Date.now(); let tick;
+    const face = r => { mic.textContent = r ? 'Спри, казах всичко' : 'Говори, аз ще пиша'; mic.classList.toggle('on', r) };
+    try {
+      tape = await tapeRec(() => mic.isConnected, f => { // спря: звукът първо се пази, после се праща
+        clearInterval(tick); stopMic = null; tape = null; face(false); if (!f) { live.textContent = 'Не чух нищо. Опитай пак.'; return }
+        live.textContent = 'Пиша това, което каза…'; hear(me.id, q.id, f);
+      });
+      if (!tape) return; stopMic = tape; face(true); const say = () => { const s = Math.floor((Date.now() - t0) / 1000); live.textContent = `Слушам те… ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}. Текстът излиза, след като спреш.` }; say(); tick = setInterval(say, 1000);
+    } catch { tape = null; live.textContent = MICOFF }
+  });
   function stop(m) {
     if (!on) return; on = false; stopMic = null; r.commit(); try { r.stop() } catch { }
     mic.textContent = 'Говори, аз ще пиша'; mic.classList.remove('on'); live.removeAttribute('aria-live'); live.textContent = m || (ta.value ? 'Прочети го и поправи, ако има грешка.' : '');
@@ -430,7 +478,7 @@ function recorder(q, a, put) {
       try {
         const id = rid(); await vox('put', me.id + id, f); a.voice = id; a.mime = f.type; delete a.parts; const x = { ...a, at: new Date().toISOString() };
         if (P === me) put(); else { const d = LS.get('dd_' + me.id); if (d) { d.a[q.id] = x; d.at = x.at; LS.set('dd_' + me.id, d) } }
-        b.textContent = 'Запиши наново'; del.hidden = false; st.textContent = 'Записът е запазен. Чуй го.'; play(f);
+        b.textContent = 'Запиши наново'; del.hidden = false; st.textContent = 'Записът е запазен. Чуй го.'; play(f); if (sttOk) { if (boxes[q.id]) boxes[q.id].live.textContent = 'Пиша това, което каза…'; hear(me.id, q.id, f, 1) }
       } catch { st.textContent = 'Записът не се запази. Паметта на телефона може да е пълна.' }
     };
     rec.start(1000); setTimeout(() => rec.state !== 'inactive' && rec.stop(), 15 * 6e4); stopRec = () => rec.state !== 'inactive' && rec.stop(); b.textContent = 'Спри записа'; b.classList.add('on'); st.textContent = 'Записвам…';
