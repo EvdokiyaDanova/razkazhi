@@ -181,16 +181,14 @@ function home(msg) {
   }
   P = null;
   show(
-    el('h1', {}, 'Разкажи за себе си'), typeof msg === 'string' && el('div', { cls: 'note' }, msg),
+    typeof msg === 'string' && el('div', { cls: 'note' }, msg), ppl.length ? [el('h1', {}, 'Радвам се да те видя'), list, btn('Създай профил за друг човек', 'full', () => hello())] : ask(),
     el('p', {}, 'От отговорите ти близките могат да направят програма, която говори като теб. Ти решаваш дали да я има.'),
     el('p', {}, 'Натискаш, пишеш или просто говориш. Всичко се запазва само. Спираш, когато искаш, и продължаваш друг ден от същия линк.'),
     el('p', {}, `Цялата е ${span(total())}. Най-важното е в началото. Отговаряй само на каквото искаш.`),
-    size(),
     inApp && el('div', { cls: 'note' }, el('b', {}, 'По-удобно е в браузъра. '), 'Тук микрофонът може да не работи. ',
       AND && location.protocol === 'https:' && !mine() && el('p', {}, el('a', { href: 'intent://' + BASE.slice(8) + '#Intent;scheme=https;package=com.android.chrome;end' }, 'Отвори в Chrome')),
       el('p', {}, IOS ? 'Натисни знака за споделяне или компаса и избери „Отвори в Safari“.' : 'Ако не стане, натисни трите точки горе и избери „Отвори в Chrome“.'), copyBtn(location.href)),
-    list, btn(ppl.length ? 'Създай профил за друг човек' : 'Създай профил', 'full' + (ppl.length ? '' : ' p'), start),
-    !ppl.length && el('p', { cls: 'sm mut' }, 'Вече имаш профил от друг телефон? Отвори личния линк, който си си запазил или запазила.'),
+    size(), !ppl.length && el('p', { cls: 'sm mut' }, 'Вече имаш профил от друг телефон? Отвори личния линк, който си си запазил или запазила.'),
     el('div', { cls: 'card' }, el('h2', {}, 'Къде отиват отговорите?'),
       el('p', {}, 'Заключват се още в телефона и се пазят в база данни. Използва ги алгоритъм, който от тях прави твоя дигитален двойник. Достъп до базата има само този, който поддържа анкетата.'),
       el('p', {}, 'Можеш да промениш или да изтриеш всичко, когато поискаш.'),
@@ -214,24 +212,29 @@ function size() {
   const z = d => { const v = Math.min(28, Math.max(17, LS.get('dd_fs', 20) + d)); LS.set('dd_fs', v); document.documentElement.style.setProperty('--fs', v + 'px') };
   return el('div', { cls: 'row' }, btn('По-дребни букви', 'c', () => z(-2)), btn('По-едри букви', 'c', () => z(2)));
 }
-function openP(id) { P = LS.get('dd_' + id); history.replaceState(history.state, '', '#' + P.key); build(); if (!P.name) return start(); sections(); sync().then(() => { if (P?.id === id && M.dataset.s === 'list') sections() }) }
+function openP(id) { P = LS.get('dd_' + id); history.replaceState(history.state, '', '#' + P.key); build(); if (!P.name) return hello(); sections(); sync().then(() => { if (P?.id === id && M.dataset.s === 'list') sections() }) }
 function group(name, o, f) {
   const bs = o.map(([v, t], k) => role(btn(t, 'op', () => { bs.forEach((x, j) => x.setAttribute('aria-checked', j === k)); f(v) }), 'radio'));
   return [el('div', { cls: 'lb' }, name), el('div', { role: 'radiogroup', 'aria-label': name }, bs)];
 }
-function start() {
+/* Първо само името, после годината и полът. */
+function ask(old = '') {
+  const nm = el('input', { type: 'text', id: 'nm', autocomplete: 'off', 'aria-labelledby': 'hi', value: old }), err = el('p', { role: 'alert', cls: 'err' });
+  const f = () => nm.value.trim() ? start(nm.value.trim()) : (err.textContent = 'Напиши името си.'); nm.addEventListener('keydown', e => e.key === 'Enter' && f());
+  return [el('h1', { id: 'hi' }, 'Как се казваш?'), nm, err, btn('Създай профил и мини към анкетата', 'p full', f)];
+}
+const hello = old => { bars(false); show(ask(old), btn('Назад', 'full c', home)) };
+function start(name) {
   bars(false);
   let sex = null; const now = new Date().getFullYear();
-  const nm = el('input', { type: 'text', id: 'nm', autocomplete: 'off' }), yr = el('input', { type: 'number', id: 'yr', inputmode: 'numeric', placeholder: 'например 1952' });
+  const yr = el('input', { type: 'number', id: 'yr', inputmode: 'numeric', placeholder: 'например 1952' });
   const err = el('p', { role: 'alert', cls: 'err' }), bad = t => { err.textContent = t };
   show(
-    el('h1', {}, 'Създай профил'),
-    el('label', { for: 'nm' }, 'Как се казваш?'), nm,
+    el('h1', {}, `Приятно ми е, ${name}!`), el('p', {}, 'Още две неща и започваме.'),
     el('label', { for: 'yr' }, 'През коя година си роден или родена?'), yr,
     group('Аз съм:', [['f', 'Жена'], ['m', 'Мъж']], v => sex = v), err,
-    btn('Създай профил', 'p full', async e => {
+    btn('Към анкетата', 'p full', async e => {
       const b = e.currentTarget, y = +yr.value;
-      if (!nm.value.trim()) return bad('Напиши името.');
       if (!(y >= 1900 && y <= now)) return bad('Напиши годината с четири цифри, например 1952.');
       if (now - y < 18) return bad('Анкетата е само за хора, навършили 18 години.');
       if (!sex) return bad('Избери жена или мъж.');
@@ -244,10 +247,10 @@ function start() {
           P = { id: K.id, key, a: {}, c: {}, out: [], last: 0 }; LS.set('dd_people', [...LS.get('dd_people', []), K.id]);
         } catch (x) { b.disabled = false; return bad(x.status === 429 ? 'Днес вече са създадени много профили. Опитай утре.' : 'Няма връзка. Провери интернета и опитай пак.') }
       }
-      P.name = nm.value.trim(); P.year = y; P.sex = sex; P.out.push({ uid: rid(), q: '_me', name: P.name, year: y, sex, at: new Date().toISOString() });
-      save(); build(); history.replaceState(history.state, '', '#' + P.key); navigator.storage?.persist?.(); sync(); mylink(() => intro(0));
+      P.name = name; P.year = y; P.sex = sex; P.out.push({ uid: rid(), q: '_me', name: P.name, year: y, sex, at: new Date().toISOString() });
+      save(); build(); history.replaceState(history.state, '', '#' + P.key); navigator.storage?.persist?.(); sync(); intro(0);
     }),
-    btn('Назад', 'full c', home));
+    btn('Назад', 'full c', () => hello(name)));
 }
 
 /* Личният линк е „паролата“: с него човек влиза от друг телефон. */
@@ -293,7 +296,8 @@ function intro(n) {
   show(
     el('p', { cls: 'mut' }, `Раздел ${n + 1} от ${S.length}`), el('h1', {}, s.n), el('p', {}, tx(s.why)),
     el('p', { cls: 'mut' }, `${qn(s.q.length)}, ${span(sum(s.q))}.`),
-    n > 0 && el('div', { cls: 'note' }, 'Ако вече ти е дошло много, спри тук. Всичко е запазено и ще продължиш точно от това място.'),
+    n === 1 && el('div', { cls: 'note' }, `${P.name}, искаш ли да влизаш и от друг телефон? `, btn('Запази личния си линк', 'full c', () => mylink(() => intro(1)))),
+    n > 1 && el('div', { cls: 'note' }, 'Ако вече ти е дошло много, спри тук. Всичко е запазено и ще продължиш точно от това място.'),
     btn(n ? 'Продължавам' : 'Започвам', 'p full', () => go(f)),
     btn(n ? 'Спирам за днес' : 'Виж всички раздели', 'full c', sections));
 }
