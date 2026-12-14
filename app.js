@@ -194,7 +194,7 @@ function home(msg) {
     el('div', { cls: 'card' }, el('h2', {}, 'Къде отиват отговорите?'),
       el('p', {}, 'Заключват се още в телефона и се пазят в база данни. Използва ги алгоритъм, който от тях прави твоя дигитален двойник. Текстът може да се обработи и от външна услуга с изкуствен интелект. Достъп до базата има само този, който поддържа анкетата.'),
       el('p', {}, 'Можеш да промениш или да изтриеш всичко, когато поискаш.'),
-      el('p', {}, 'Ако говориш, вместо да пишеш, гласът ти отива при ElevenLabs, които го превръщат в текст. Ако те не работят в момента, това го правят Google или Apple. Ако не искаш това, пиши.')));
+      el('p', {}, 'Ако говориш, вместо да пишеш, звукът отива при ' + (ELEVEN ? 'ElevenLabs, Google или Apple' : 'Google или Apple') + ', които го превръщат в текст. Ако не искаш това, пиши.')));
 }
 /* Отваря личния линк: нов телефон или стар, отговорите идват от базата. */
 async function enter() {
@@ -370,9 +370,10 @@ function grow(t) { if (!t?.isConnected) return; const y = scrollY; t.style.heigh
 const growAll = () => document.querySelectorAll('textarea').forEach(grow);
 addEventListener('resize', growAll);
 /* По-точният говор към текст: записът се пази в телефона, докато не се върне текстът, за да не се загуби казаното. */
+const ELEVEN = false; // true = говорът отива при ElevenLabs (функцията stt и ключ в Supabase). Изключено по желание на собственика, 14.12.2026
 const boxes = {}; let sttOk = false, hearing = null;
 const stt = o => fetch(SB.url + '/functions/v1/stt', { cache: 'no-store', ...o, headers: { apikey: SB.key, ...o?.headers } });
-stt().then(r => r.ok && r.json()).then(d => { sttOk = !!d?.ok; hearAll() }).catch(() => { });
+if (ELEVEN) stt().then(r => r.ok && r.json()).then(d => { sttOk = !!d?.ok; hearAll() }).catch(() => { });
 async function tapeRec(alive, done) {
   const s = await navigator.mediaDevices.getUserMedia({ audio: true }), off = () => s.getTracks().forEach(t => t.stop()); if (!alive()) return off(), null;
   const mt = ['audio/webm', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported?.(t)), r = new MediaRecorder(s, { audioBitsPerSecond: 48000, ...(mt && { mimeType: mt }) }), c = [];
