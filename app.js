@@ -86,7 +86,7 @@ function apply(d, e) {
 let st8 = '', busy = null;
 const tell = t => { st8 = t; document.querySelectorAll('.sv').forEach(x => x.textContent = t) };
 const sv = () => el('p', { cls: 'sv mut sm', role: 'status' }, st8);
-function sync() { return busy ??= run().finally(() => busy = null) }
+function sync() { return busy ??= run().finally(() => busy = null).then(r => r === 'ok' && P?.out.length ? sync() : r) } // отговор, дошъл докато се изпраща, тръгва веднага след това
 async function run() {
   const me = P; if (!me?.key) return; const id = me.id;
   try {
