@@ -129,7 +129,7 @@ function leave(f) { stopAll(); const q = Q[i]; if (atHome || $('#ft').hidden || 
 function quiet() { stopAll(); if (P && !atHome && !$('#ft').hidden && Q[i] && dirty(Q[i]) && !needs(Q[i])) commit(Q[i]) }
 function reason(q, f) {
   bars(false); delete P.a._why; const w = {}, err = el('p', { role: 'alert', cls: 'err' }), old = P.c[q.id], line = a => [label(q, a), a.t, a.voice ? 'гласов запис' : ''].filter(Boolean).join('. ');
-  const t = { t: '' }, keep = el('div', { hidden: true }, group('Да знае ли двойникът и за стария отговор?', [[true, 'Да, нека знае, че се промених'], [false, 'Не, само новия отговор']], v => w.use = v));
+  const t = { t: '' }, keep = el('div', { hidden: true }, group('Да знае ли двойникът и за стария отговор?', [[true, 'Да, нека знае и стария отговор'], [false, 'Не, само новия отговор']], v => w.use = v));
   show(el('h1', {}, 'Променяш отговора си'), el('p', { cls: 'mut' }, tx(q.q)),
     el('div', { cls: 'card' }, el('p', {}, el('b', {}, 'Беше: '), line(old)), el('p', {}, el('b', {}, 'Сега: '), line(A(q.id)))),
     group('Защо го променяш?', [['mistake', tx('Бях {сгрешил|сгрешила}')], ['mind', 'Промених мнението си'], ['life', 'Нещо в живота ми се промени'], ['add', 'Спомних си още нещо'], ['other', 'Друго']], v => { w.k = v; keep.hidden = v === 'mistake' || v === 'add' }),
@@ -147,7 +147,7 @@ const MIN = { scale: .15, one: .3, many: .5, short: .6, long: 2, voice: 1.5 };
 const mins = q => MIN[q.t] + (q.why ? .5 : 0);
 let Q = [], S = [];
 function build() {
-  S = SECTIONS.filter(s => !s.off); if (P && P.ns !== S.length) { P.ns = S.length; P.pos = 0 } // сменят ли се разделите, мястото се търси наново
+  S = SECTIONS.filter(s => !s.off); const sig = S.map(s => s.id).join(); if (P && P.ns !== sig) { P.ns = sig; P.pos = 0 } // сменят ли се разделите или редът им, мястото се търси наново
   Q = S.flatMap((s, n) => s.q.map((q, j) => ({ ...q, s, n, j })));
 }
 const A = id => P.a[id] || {};
@@ -187,7 +187,7 @@ function home(msg) {
     el('p', {}, 'От отговорите ти близките могат да направят програма, която говори като теб. Отговаряй само на каквото искаш.'),
     el('p', {}, 'Натискаш, пишеш или просто говориш. Всичко се запазва само. Спираш, когато искаш, и продължаваш друг ден от същия линк.'),
     el('p', {}, `Цялата е ${span(total())}. Най-важното е в началото.`),
-    inApp && el('div', { cls: 'note' }, el('b', {}, 'По-удобно е в браузъра. '), 'Тук микрофонът може да не работи. ',
+    inApp && el('div', { cls: 'note' }, el('b', {}, 'По-удобно е в ' + (IOS ? 'Safari' : 'Chrome') + '. '), 'Тук микрофонът може да не работи. ',
       AND && location.protocol === 'https:' && !mine() && el('p', {}, el('a', { href: 'intent://' + BASE.slice(8) + '#Intent;scheme=https;package=com.android.chrome;end' }, 'Отвори в Chrome')),
       el('p', {}, IOS ? 'Натисни знака за споделяне или компаса и избери „Отвори в Safari“.' : 'Ако не стане, натисни трите точки горе и избери „Отвори в Chrome“.'), copyBtn(location.href)),
     size(), !ppl.length && el('p', { cls: 'sm mut' }, 'Вече имаш профил от друг телефон? Отвори личния линк, който си си запазил или запазила.'),
@@ -267,6 +267,12 @@ $('#dl').addEventListener('click', e => e.target === e.currentTarget && e.target
 
 /* --- всички въпроси --- */
 const label = (q, a) => q.t === 'scale' ? (a.v != null ? SCALE[a.v] : '') : Array.isArray(a.v) ? a.v.map(x => tx(q.o[x])).join(', ') : a.v != null ? tx(q.o[a.v]) : '';
+/* Въпросът е сменен, а човекът е отговорил на стария: показваме стария отговор, за да не започва от нищо. Старият остава в паметта. */
+const was = q => {
+  const r = Object.entries(RETIRED).find(([o, x]) => x.by === q.id && has(A(o))); if (!r) return null;
+  const [o, x] = r, a = A(o), v = Array.isArray(a.v) ? a.v.map(j => tx(x.o?.[j] ?? '')).join(', ') : a.v != null ? tx(x.o?.[a.v] ?? '') : '';
+  return el('div', { cls: 'note' }, `Този въпрос е обновен. Преди на „${tx(x.q)}“ отговори: ${[v, a.t, a.voice ? 'гласов запис' : ''].filter(Boolean).join('. ')}. Този отговор се пази.`);
+};
 const brief = q => { const a = A(q.id); return [label(q, a), a.t, a.voice ? 'Има гласов запис' : ''].filter(Boolean).join('. ') };
 function sections() {
   stopAll(); bars(false);
@@ -298,7 +304,7 @@ function intro(n) {
   show(
     el('p', { cls: 'mut' }, `Раздел ${n + 1} от ${S.length}`), el('h1', {}, s.n), el('p', {}, tx(s.why)),
     el('p', { cls: 'mut' }, `${qn(s.q.length)}, ${span(sum(s.q))}.`),
-    n > 0 && el('div', { cls: 'note' }, 'Ако вече ти е дошло много, спри тук. Всичко е запазено и ще продължиш точно от това място.'),
+    n > 0 && el('div', { cls: 'note' }, 'Ако ти идва в повече, спри тук. Всичко е запазено и ще продължиш точно оттук.'),
     btn(n ? 'Продължавам' : 'Започвам', 'p full', () => go(f)),
     btn(n ? 'Спирам за днес' : 'Виж всички раздели', 'full c', sections));
 }
@@ -307,7 +313,7 @@ function intro(n) {
 function go(k) {
   i = k; const q = Q[k], a = { ...A(q.id) }; bars(true); P.pos = k; save();
   const put = () => { P.a[q.id] = { ...a, at: new Date().toISOString() }; if (!has(a)) delete P.a[q.id]; save(); head() };
-  const kids = [el('h2', { id: 'qt' }, tx(q.q)), q.h && el('p', { cls: 'mut' }, tx(q.h)), say(q)];
+  const kids = [el('h2', { id: 'qt' }, tx(q.q)), q.h && el('p', { cls: 'mut' }, tx(q.h)), was(q), say(q)];
   const o = q.t === 'scale' ? SCALE : q.o;
   if (o) {
     const multi = q.t === 'many', msg = el('p', { role: 'status', cls: 'mut' }, q.max ? `Избери до ${q.max}.` : 'Можеш да избереш повече от едно.');
@@ -414,7 +420,7 @@ function text(q, a, put, lab) {
     if (on) return stop(); if (tape === 1) return; if (tape) return tape();
     if (!sttOk || !window.MediaRecorder || !navigator.mediaDevices) return begin();
     TTS?.cancel(); stopRec?.(); tape = 1; const me = P, t0 = Date.now(); let tick;
-    const face = r => { mic.textContent = r ? 'Спри, казах всичко' : 'Говори, аз ще пиша'; mic.classList.toggle('on', r) };
+    const face = r => { mic.textContent = r ? 'Готово, казах всичко' : 'Говори, аз ще пиша'; mic.classList.toggle('on', r) };
     try {
       tape = await tapeRec(() => mic.isConnected, f => { // спря: звукът първо се пази, после се праща
         clearInterval(tick); stopMic = null; tape = null; face(false); if (!f) { live.textContent = 'Не чух нищо. Опитай пак.'; return }
@@ -429,7 +435,7 @@ function text(q, a, put, lab) {
   }
   function begin() {
     if (!SR) { live.textContent = 'Този браузър не пише сам по глас. ' + KB; ta.focus(); return }
-    TTS?.cancel(); stopRec?.(); on = true; fails = 0; stopMic = stop; mic.textContent = 'Спри, казах всичко'; mic.classList.add('on'); live.setAttribute('aria-live', 'off'); live.textContent = 'Слушам те…'; listen();
+    TTS?.cancel(); stopRec?.(); on = true; fails = 0; stopMic = stop; mic.textContent = 'Готово, казах всичко'; mic.classList.add('on'); live.setAttribute('aria-live', 'off'); live.textContent = 'Слушам те…'; listen();
   }
   function listen() { // кратки сесии една след друга: непрекъснатият режим в Chrome за Android повтаря думи
     const me = P, s = r = new SR(), base = ta.value.trimEnd(); let mine = ta.value, last = '';
