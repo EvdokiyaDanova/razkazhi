@@ -415,9 +415,45 @@ const hearAll = () => hearing ??= (async () => {
   }
 })().finally(() => hearing = null);
 addEventListener('online', () => hearAll()); setInterval(() => LS.get('dd_stt', []).length && hearAll(), 6e4);
+/* Знаци при гласовото писане: браузърът не слага точки и запетаи на български, затова ги слагаме тук.
+   Паузата затваря изречението (точка или въпросителен). Ако следващото започва с „и“, „но“, „защото“…, двете се сливат.
+   Казаното „запетая“, „точка“, „въпросителен знак“, „нов ред“ и т.н. става знак. */
+const W = s => '(?<!\\p{L})(?:' + s + ')(?!\\p{L})';
+const SAID = [['нов(?:\\s+ред|\\s+абзац)', '\n'], ['точка\\s+и\\s+запетая', ';'], ['въпросителен(?:\\s+знак)?', '?'], ['удивителен(?:\\s+знак)?', '!'], ['многоточие', '…'], ['двоеточие', ':'],
+  ['запетая|запетайка', ','], ['тире', ' –'], ['(?:отвори|отварям)\\s+кавички', ' „'], ['(?:затвори|затварям)\\s+кавички', '“'], ['(?<!\\p{L}(?:на|ната)\\s)точка', '.']].map(([s, m]) => [new RegExp('\\s*' + W(s) + '\\s*', 'giu'), m]);
+const COMMA = new Set('но а ала обаче защото понеже че който която което които чийто чиято чието чиито където откъдето накъдето когато докато ако макар въпреки освен така след преди без вместо щом сякаш'.split(' '));
+const TWO = new Set(['въпреки че', 'освен че', 'така че', 'след като', 'преди да', 'без да', 'вместо да']), ONE = new Set(['въпреки', 'освен', 'така', 'след', 'преди', 'без', 'вместо']);
+const JOIN = new Set([...COMMA, 'и', 'или', 'нито', 'та', 'като', 'за']), PREP = new Set('за на в във с със от до при по към през у чрез пред над под между'.split(' '));
+const ASK = new Set('какво кой коя кое кои кого кому как защо кога къде колко накъде откъде докога дали нали чий чия чие чии каква какъв какви'.split(' '));
+const low = s => (s.match(/\p{L}+/u) || [''])[0].toLowerCase();
+function commas(p) {
+  const w = p.split(' ');
+  for (let i = 1; i < w.length; i++) {
+    const x = low(w[i]), two = x + ' ' + low(w[i + 1] || '');
+    if (!COMMA.has(x) || (ONE.has(x) && !TWO.has(two)) || (x === 'че' && ONE.has(low(w[i - 1])))) continue;
+    const j = PREP.has(low(w[i - 1])) && i > 1 ? i - 1 : i;
+    if (!/[,.;:!?…–„\n]$/.test(w[j - 1]) && !/^[–„]/.test(w[j])) w[j - 1] += ',';
+  }
+  return w.join(' ');
+}
+const mark = t => { const s = t.split(/[.!?…\n]/).pop().trim().split(/\s+/).map(low); return ASK.has(s[0]) || s.includes('ли') || s.at(-1) === 'нали' ? '?' : '.' };
+function dictate(base, said, auto) { // връща { t: целият текст, auto: последният знак е сложен от нас }
+  let p = said.trim(); for (const [re, m] of SAID) p = p.replace(re, m);
+  p = p.replace(/\s+([,.;:!?…“])/g, '$1').replace(/([,.;:!?…])(?=\p{L})/gu, '$1 ').replace(/„\s+/g, '„').replace(/ *\n */g, '\n').replace(/^[ ,]+|[ ]+$/g, '');
+  if (!p.trim()) return { t: p.includes('\n') && base ? base + '\n' : base, auto: false };
+  p = commas(p);
+  if (auto && /[.?]$/.test(base) && JOIN.has(low(p)) && !/^[\p{Lu}]/u.test(said.trim())) base = base.slice(0, -1) + (COMMA.has(low(p)) && !/^за /i.test(p) ? ',' : '');
+  if (!base || /[.!?…]$|\n$/.test(base)) p = p[0].toUpperCase() + p.slice(1);
+  p = p.replace(/([.!?…] +|\n)(\p{Ll})/gu, (_, a, b) => a + b.toUpperCase());
+  let t = base ? base + (base.endsWith('\n') ? '' : ' ') + p : p, end = false;
+  t = t.replace(/([\p{L}\d“])\n/gu, (_, c, k) => c + mark(t.slice(0, k + 1)) + '\n'); // „нов ред“ затваря изречението
+  if (!/[,.;:!?…–„\n]$/.test(t)) { t += mark(t); end = true }
+  return { t, auto: end };
+}
 function text(q, a, put, lab) {
-  const ta = el('textarea', { id: 'ta', cls: q.t === 'long' ? '' : 's', 'aria-labelledby': lab ? 'tl' : 'qt', placeholder: 'Пиши тук или натисни бутона отдолу и говори', val: a.t || '' }), live = el('div', { cls: 'live', role: 'status' });
-  let on = false, r = null, fails = 0;
+  const HINT = 'Пиши тук или натисни бутона отдолу и говори';
+  const ta = el('textarea', { id: 'ta', cls: q.t === 'long' ? '' : 's', 'aria-labelledby': lab ? 'tl' : 'qt', placeholder: HINT, val: a.t || '' }), live = el('div', { cls: 'live', role: 'status' });
+  let on = false, r = null, fails = 0, autoAt = null;
   ta.addEventListener('input', () => { a.t = ta.value; if (a.mic) a.fix = 1; grow(ta); put(); if (on) stop() });
   boxes[q.id] = { ta, live, add: (t, rep) => { // идва готов текст от говора
     const old = rep && a.mic && !a.fix ? '' : ta.value.trimEnd(); ta.value = a.t = (old ? old + ' ' : '') + t; a.mic = 1; grow(ta); put(); live.textContent = 'Прочети го и поправи, ако има грешка.' } };
@@ -437,27 +473,29 @@ function text(q, a, put, lab) {
   });
   function stop(m) {
     if (!on) return; on = false; stopMic = null; r.commit(); try { r.stop() } catch { }
-    mic.textContent = 'Говори, аз ще пиша'; mic.classList.remove('on'); live.removeAttribute('aria-live'); live.textContent = m || (ta.value ? 'Прочети го и поправи, ако има грешка.' : '');
+    mic.textContent = 'Говори, аз ще пиша'; mic.classList.remove('on'); ta.classList.remove('rec'); ta.placeholder = HINT; live.removeAttribute('aria-live'); live.textContent = m || (ta.value ? 'Прочети го и поправи, ако има грешка.' : '');
   }
   function begin() {
     if (!SR) { live.textContent = 'Този браузър не пише сам по глас. ' + KB; ta.focus(); return }
-    TTS?.cancel(); stopRec?.(); on = true; fails = 0; stopMic = stop; mic.textContent = 'Готово, казах всичко'; mic.classList.add('on'); live.setAttribute('aria-live', 'off'); live.textContent = 'Слушам те…'; listen();
+    TTS?.cancel(); stopRec?.(); on = true; fails = 0; stopMic = stop; mic.textContent = 'Готово, казах всичко'; mic.classList.add('on');
+    ta.classList.add('rec'); ta.placeholder = 'Говори. Текстът ще се появи тук…'; ta.scrollIntoView({ block: 'nearest' });
+    live.setAttribute('aria-live', 'off'); live.textContent = 'Слушам те… Точките и запетаите се слагат сами. Можеш да кажеш и „нов ред“.'; listen();
   }
   function listen() { // кратки сесии една след друга: непрекъснатият режим в Chrome за Android повтаря думи
-    const me = P, s = r = new SR(), base = ta.value.trimEnd(); let mine = ta.value, last = '';
+    const me = P, s = r = new SR(), base = ta.value.replace(/[ \t]+$/, ''), auto = autoAt !== null && autoAt === base; let mine = ta.value, last = '';
     s.lang = 'bg-BG'; s.interimResults = true; s.continuous = false;
-    const write = f => { // пише само ако никой не е пипал текста междувременно
-      if (!f || P !== me || (me.a[q.id]?.t || '') !== mine || mine === (base ? base + ' ' : '') + f) return;
-      const cap = !base || /[.!?…]$/.test(base);
-      ta.value = mine = (base ? base + ' ' : '') + (cap ? f[0].toUpperCase() + f.slice(1) : f); grow(ta); mic.scrollIntoView({ block: 'nearest' });
+    const free = () => P === me && (me.a[q.id]?.t || '') === mine; // никой не е пипал текста междувременно
+    const show = t => { ta.value = t; grow(ta); mic.scrollIntoView({ block: 'nearest' }) };
+    const write = f => {
+      if (!f || !free()) return; const d = dictate(base, f, auto); if (d.t === mine) return;
+      show(mine = d.t); autoAt = d.auto ? mine : null;
       a.t = mine; a.mic = 1; me.a[q.id] = { ...a, at: new Date().toISOString() }; save(); if (!$('#ft').hidden && Q[i]?.id === q.id) head();
     };
     s.commit = () => write(last);
     s.onresult = e => {
       let t = '', fin = false;
       for (const x of e.results) { const p = x[0].transcript.trim(); t = p.startsWith(t) ? p : t + ' ' + p; fin = fin || x.isFinal }
-      last = t.trim(); if (last) fails = 0; if (fin) write(last);
-      if (on && r === s) live.textContent = fin ? 'Слушам те…' : '… ' + last;
+      last = t.trim(); if (last) fails = 0; if (fin) write(last); else if (last && on && r === s && free()) show(dictate(base, last, auto).t); // думите излизат направо в полето, докато говориш
     };
     s.onerror = e => { if (r === s && e.error !== 'no-speech' && e.error !== 'aborted') stop(MICERR[e.error] || 'Микрофонът не тръгна. ' + KB) };
     s.onend = () => {
