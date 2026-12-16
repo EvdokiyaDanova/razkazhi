@@ -1,4 +1,5 @@
 'use strict';
+if (top !== self) top.location = location.href; // никой не може да вгради анкетата в чужда страница
 const $ = s => document.querySelector(s), M = $('#m');
 function el(t, a = {}, ...k) {
   const e = document.createElement(t);
@@ -110,7 +111,7 @@ async function run() {
     tell(P?.id === id && P.out.length ? 'Записвам…' : 'Запазено'); return 'ok';
   } catch (e) { tell(e.status === 404 || e.status === 403 ? 'Този профил вече го няма в базата.' : 'Запазено в телефона. Ще се качи, щом има интернет.'); return e.status || 'net' }
 }
-/* Записва отговора като събитие. why: mistake | mind | life | add | other | fix (поправка до половин час) */
+/* Записва отговора като събитие. why: typo | mistake | honest | mind | life | add | other | fix (поправка до 5 минути) */
 function commit(q, why) {
   const a = P.a[q.id], e = { uid: rid(), q: q.id, at: new Date().toISOString(), qv: QV, s: q.s.id, type: q.t, question: tx(q.q) };
   if (!a || !has(a)) e.del = 1;
@@ -123,17 +124,19 @@ function commit(q, why) {
   if (q.id === 'r_sens' && e.v === 2) for (const x of Q) if (x.sens && P.a[x.id]) { delete P.a[x.id]; commit(x) } // „изтрийте го“
   save(); sync();
 }
-/* Правилата влизат в сила веднага. Иначе, ако отговорът е по-стар от половин час, питаме защо се променя. */
-const needs = q => P.c[q.id] && q.s.id !== 'start' && has(A(q.id)) && Date.now() - Date.parse(P.c[q.id].at) > 18e5;
+/* Правилата влизат в сила веднага. Иначе, ако отговорът е записан преди повече от 5 минути, питаме защо се променя: причината казва нещо за човека. */
+const needs = q => P.c[q.id] && q.s.id !== 'start' && has(A(q.id)) && Date.now() - Date.parse(P.c[q.id].at) > 3e5;
 function leave(f) { stopAll(); const q = Q[i]; if (atHome || $('#ft').hidden || !q || !dirty(q)) return f(); if (needs(q)) return reason(q, f); commit(q); f() }
 function quiet() { stopAll(); if (P && !atHome && !$('#ft').hidden && Q[i] && dirty(Q[i]) && !needs(Q[i])) commit(Q[i]) }
 function reason(q, f) {
   bars(false); delete P.a._why; const w = {}, err = el('p', { role: 'alert', cls: 'err' }), old = P.c[q.id], line = a => [label(q, a), a.t, a.voice ? 'гласов запис' : ''].filter(Boolean).join('. ');
+  const thx = el('div', { cls: 'note', hidden: true }, 'Благодаря, че го казваш. Ако искаш, напиши отдолу защо отговори така преди, например от притеснение. И това помага двойникът да те разбира.');
   const t = { t: '' }, keep = el('div', { hidden: true }, group('Да знае ли двойникът и за стария отговор?', [[true, 'Да, нека знае и стария отговор'], [false, 'Не, само новия отговор']], v => w.use = v));
   show(el('h1', {}, 'Променяш отговора си'), el('p', { cls: 'mut' }, tx(q.q)),
     el('div', { cls: 'card' }, el('p', {}, el('b', {}, 'Беше: '), line(old)), el('p', {}, el('b', {}, 'Сега: '), line(A(q.id)))),
-    group('Защо го променяш?', [['mistake', tx('Бях {сгрешил|сгрешила}')], ['mind', 'Промених мнението си'], ['life', 'Нещо в живота ми се промени'], ['add', 'Спомних си още нещо'], ['other', 'Друго']], v => { w.k = v; keep.hidden = v === 'mistake' || v === 'add' }),
-    text({ id: '_why', t: 'short' }, t, () => { P.a._why = { ...t } }, 'Разкажи повече (по желание)'), keep, err,
+    group('Защо го променяш?', [['typo', 'Само поправих грешка при писането'], ['mistake', tx('Бях {сгрешил|сгрешила}')], ['honest', 'Преди не казах истината'], ['mind', 'Промених мнението си'], ['life', 'Нещо в живота ми се промени'], ['add', 'Спомних си още нещо'], ['other', 'Друго']],
+      v => { w.k = v; keep.hidden = ['typo', 'mistake', 'add'].includes(v); thx.hidden = v !== 'honest' }),
+    thx, text({ id: '_why', t: 'short' }, t, () => { P.a._why = { ...t } }, 'Разкажи повече (по желание)'), keep, err,
     btn('Запази промяната', 'p full', () => {
       stopAll(); if (!w.k) return err.textContent = 'Избери причина.'; if (!keep.hidden && w.use == null) return err.textContent = 'Избери дали двойникът да знае и за стария отговор.';
       commit(q, { k: w.k, t: t.t.trim() || undefined, use: !keep.hidden && w.use }); delete P.a._why; save(); f();
@@ -500,7 +503,9 @@ function recorder(q, a, put) {
   del.hidden = !a.voice; return el('div', {}, b, st, au, del);
 }
 
-document.documentElement.style.setProperty('--fs', LS.get('dd_fs', 20) + 'px'); TTS?.getVoices(); enter(); addEventListener('hashchange', () => location.reload());
+document.documentElement.style.setProperty('--fs', LS.get('dd_fs', 20) + 'px'); TTS?.getVoices(); enter();
+/* Нов личен линк в същия раздел: зареждаме наново. Някои вградени браузъри (Вайбър) пускат hashchange и когато сами сменим адреса при отваряне на човек: тогава не презареждаме, иначе бутонът „Започни“ връща на началото. */
+addEventListener('hashchange', () => { const k = location.hash.slice(1).replace(/^%23/, ''); if (!k ? atHome : k === P?.key) return; location.reload() });
 /* Когато клавиатурата закрива долните бутони (iPhone), те се вдигат над нея. */
 const vv = window.visualViewport, lift = () => { const d = vv.scale > 1.05 ? 0 : innerHeight - vv.height - vv.offsetTop; $('#ft').style.transform = d > 80 ? `translateY(${-d}px)` : '' };
 if (vv) { vv.addEventListener('resize', lift); vv.addEventListener('scroll', lift) }
