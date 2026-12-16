@@ -169,7 +169,7 @@ function show(...k) {
   if (!atHome && !history.state?.dd) history.pushState({ dd: 1 }, '');
   const h = M.querySelector('h1,h2'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }) }
 }
-addEventListener('popstate', () => { if (!atHome) $('#ft').hidden ? home() : leave(() => i ? go(i - 1) : sections()) });
+addEventListener('popstate', () => { if (!atHome) $('#ft').hidden ? home() : leave(back) });
 let lk = ''; // ключът за бутона „Линк“ горе
 const top1 = k => { lk = k || ''; $('#link').hidden = !lk; $('#hd').hidden = !lk };
 const bars = (b, start) => { atHome = !!start; top1(P?.key); $('#hq').hidden = $('#menu').hidden = !b; $('#ft').hidden = !b };
@@ -278,22 +278,27 @@ const was = q => {
   return el('div', { cls: 'note' }, `Този въпрос е обновен. Преди на „${tx(x.q)}“ отговори: ${[v, a.t, a.voice ? 'гласов запис' : ''].filter(Boolean).join('. ')}. Този отговор се пази.`);
 };
 const brief = q => { const a = A(q.id); return [label(q, a), a.t, a.voice ? 'Има гласов запис' : ''].filter(Boolean).join('. ') };
-function sections() {
+function sections(msg) {
   stopAll(); bars(false);
-  let nx = Q.findIndex((q, k) => k >= (P.pos || 0) && !filled(q)); if (nx < 0) nx = Q.findIndex(q => !filled(q));
+  const pos = P.pos || 0, ahead = Q.findIndex((q, k) => k >= pos && !filled(q)), empty = Q.filter(q => !filled(q)).length, done = count();
   const pend = Q.filter(q => dirty(q) && needs(q)); Q.filter(q => dirty(q) && !needs(q)).forEach(q => commit(q));
   show(
-    el('h1', {}, P.name), el('div', { cls: 'bar' }, el('i', { style: `width:${pct()}%` })), el('p', {}, `Отговорени ${count()} от ${Q.length}. ${nx < 0 ? '' : left(P.pos || 0) + '.'}`), sv(),
+    typeof msg === 'string' && el('div', { cls: 'note' }, msg),
+    el('h1', {}, P.name), el('div', { cls: 'bar' }, el('i', { style: `width:${pct()}%` })), el('p', {}, `Отговорени ${done} от ${Q.length}. ${empty ? left(0) + '.' : ''}`), sv(),
     pend.map(q => el('div', { cls: 'note' }, 'Започна да променяш един отговор. ', btn('Довърши промяната', 'full c', () => reason(q, sections)))),
-    nx >= 0 && btn(count() ? 'Продължи' : 'Започни', 'p full', () => go(nx)),
-    el('p', { cls: 'mut' }, 'Натисни раздел, за да видиш или да поправиш отговорите си. Въпросите без отговор просто не се броят.'),
-    el('div', { cls: 'note' }, tx('Можеш да поправиш всеки отговор, когато поискаш, дори ако преди не си {казал|казала} истината. Старият отговор се пази, а ти можеш да напишеш защо го поправяш.')),
+    !done ? btn('Започни', 'p full', () => go(0))
+      : ahead >= 0 ? btn(`Продължи оттам, докъдето стигна (раздел ${Q[ahead].n + 1}, въпрос ${Q[ahead].j + 1})`, 'p full', () => go(ahead)) : null,
+    done && empty > 0 && btn(`Отговори на въпросите без отговор (${empty})`, ahead >= 0 ? 'full c' : 'p full', gaps),
+    el('h2', {}, 'Всички въпроси'),
+    el('p', { cls: 'mut' }, 'Натисни раздел, за да го отвориш. После натисни въпрос, за да отговориш или да поправиш отговора. Въпросите без отговор не пречат.'),
     S.map((s, n) => {
       const qs = Q.filter(q => q.n === n), d = qs.filter(filled).length;
-      return el('details', { cls: 'card' },
-        el('summary', {}, el('span', {}, `${n + 1}. ${s.n}`), el('span', { cls: 'mut sm' }, d === qs.length ? '✓ готово' : `${d} от ${qs.length}`)),
-        qs.map(q => el('button', { cls: 'qi', on: { click: () => go(Q.indexOf(q)) } }, `${filled(q) ? '✓ ' : ''}${q.j + 1}. ${tx(q.q)}`, el('span', { cls: 'a' }, filled(q) ? brief(q) : 'Без отговор'))));
+      return el('details', { cls: 'card', id: 'sec' + n, ...(n === openN && { open: '' }) },
+        el('summary', {}, el('span', {}, `${n + 1}. ${s.n}`), el('span', { cls: 'sm ' + (d === qs.length ? 'ok' : 'mut') }, d === qs.length ? '✓ готово' : `${qs.length - d} без отговор`)),
+        qs.map(q => el('button', { cls: 'qi' + (filled(q) ? '' : ' no'), id: 'q_' + q.id, on: { click: () => { openN = n; go(Q.indexOf(q), 'one') } } },
+          `${filled(q) ? '✓ ' : ''}${q.j + 1}. ${tx(q.q)}`, el('span', { cls: 'a' }, filled(q) ? 'Твоят отговор: ' + brief(q) : 'Без отговор. Натисни, за да отговориш.'))));
     }),
+    el('div', { cls: 'note' }, tx('Можеш да поправиш всеки отговор, когато поискаш, дори ако преди не си {казал|казала} истината. Старият отговор се пази, а ти можеш да напишеш защо го поправяш.')),
     size(), btn('Начало', 'full', home),
     btn('Изтрий всичките ми отговори', 'full del', async () => {
       if (!confirm('Да изтрия ли всичките ти отговори от базата и от този телефон? Това не може да се отмени.')) return;
@@ -301,7 +306,15 @@ function sections() {
       for (const a of Object.values(p.a)) if (a.voice) await vox('del', p.id + a.voice).catch(() => { });
       P = null; drop(p.id); history.replaceState(null, '', location.pathname); home('Всичко е изтрито от базата и от този телефон.');
     }));
-  M.dataset.s = 'list';
+  M.dataset.s = 'list'; mode = 'seq';
+  const back = lastQ && document.getElementById('q_' + lastQ); lastQ = null; if (back) back.scrollIntoView({ block: 'center' });
+}
+/* Режим „без отговор“: „Напред“ води само до следващия въпрос без отговор. */
+function gaps() { seen.clear(); const k = Q.findIndex(q => !filled(q)); k < 0 ? sections() : go(k, 'gaps') }
+function nextGap() {
+  seen.add(Q[i].id); const ok = (q, k) => !filled(q) && !seen.has(q.id) && k !== i;
+  let k = Q.findIndex((q, j) => j > i && ok(q, j)); if (k < 0) k = Q.findIndex(ok);
+  k < 0 ? sections(Q.some(q => !filled(q)) ? 'Мина през всички въпроси без отговор. Тези, които пропусна, са в списъка отдолу.' : 'Отговори на всички въпроси. Благодаря!') : go(k, 'gaps');
 }
 function intro(n) {
   bars(false);
@@ -316,8 +329,8 @@ function intro(n) {
 }
 
 /* --- един въпрос --- */
-function go(k) {
-  i = k; const q = Q[k], a = { ...A(q.id) }; bars(true); P.pos = k; save();
+function go(k, m = 'seq') {
+  i = k; mode = m; lastQ = m === 'one' ? Q[k].id : null; const q = Q[k], a = { ...A(q.id) }; bars(true); if (m === 'seq') P.pos = k; save(); // мястото „докъдето стигна“ се мести само при поред
   const put = () => { P.a[q.id] = { ...a, at: new Date().toISOString() }; if (!has(a)) delete P.a[q.id]; save(); head() };
   const kids = [el('h2', { id: 'qt' }, tx(q.q)), q.h && el('p', { cls: 'mut' }, tx(q.h)), was(q), say(q)];
   const o = q.t === 'scale' ? SCALE : q.o;
@@ -344,18 +357,25 @@ function go(k) {
 function head() {
   const q = Q[i];
   $('#hs').textContent = `${q.n + 1}. ${q.s.n}`; $('#hl').textContent = `Въпрос ${q.j + 1} от ${q.s.q.length}. ${left(i)}`;
-  $('#bar').firstChild.style.width = pct() + '%'; $('#bar').setAttribute('aria-valuenow', pct()); $('#next').textContent = filled(q) ? 'Напред' : 'Пропусни';
+  $('#bar').firstChild.style.width = pct() + '%'; $('#bar').setAttribute('aria-valuenow', pct());
+  const e = Q.filter(q => !filled(q)).length;
+  if (mode === 'one') { $('#back').textContent = '← Към списъка'; $('#next').textContent = 'Готово' }
+  else if (mode === 'gaps') { $('#back').textContent = '← Към списъка'; $('#next').textContent = filled(q) ? 'Следващ без отговор' : 'Пропусни и този'; $('#hl').textContent = `Въпросите без отговор: остават ${e}.` }
+  else { $('#back').textContent = '← Назад'; $('#next').textContent = filled(q) ? 'Напред →' : 'Пропусни →' }
 }
+let mode = 'seq', openN = -1, lastQ = null; const seen = new Set();
+const back = () => mode === 'seq' && i ? go(i - 1) : sections();
 function after(k) {
   if (k + 1 >= Q.length) return finish();
   Q[k + 1].n !== Q[k].n ? intro(Q[k + 1].n) : go(k + 1);
 }
-$('#next').onclick = () => leave(() => after(i));
-$('#back').onclick = () => leave(() => i ? go(i - 1) : sections());
-$('#menu').onclick = () => leave(sections);
+$('#next').onclick = () => leave(() => mode === 'one' ? sections() : mode === 'gaps' ? nextGap() : after(i));
+$('#back').onclick = () => leave(back);
+$('#menu').onclick = () => leave(() => { openN = Q[i]?.n ?? -1; lastQ = Q[i]?.id; sections() });
 function finish() {
   bars(false); const n = Q.length - count(); P.pos = 0; save();
-  show(el('h1', {}, 'Готово, благодаря!'), el('p', {}, 'Всичко се пази само. Не е нужно да изпращаш нищо.'), sv(), n > 0 && el('p', {}, `Без отговор останаха ${n}. Това не пречи.`), el('p', {}, tx('Ако след време промениш мнението си или искаш да поправиш нещо, отвори същия линк и смени отговора. Старият се пази, а ти можеш да напишеш защо го поправяш.')), btn('Прегледай и промени', 'p full', sections));
+  show(el('h1', {}, 'Готово, благодаря!'), el('p', {}, 'Всичко се пази само. Не е нужно да изпращаш нищо.'), sv(), n > 0 && el('p', {}, `Без отговор останаха ${n}. Това не пречи, но можеш да се върнеш към тях сега или друг ден.`), el('p', {}, tx('Ако след време промениш мнението си или искаш да поправиш нещо, отвори същия линк и смени отговора. Старият се пази, а ти можеш да напишеш защо го поправяш.')),
+    n > 0 && btn(`Отговори на въпросите без отговор (${n})`, 'p full', gaps), btn('Виж и поправи всички отговори', n > 0 ? 'full c' : 'p full', sections));
 }
 
 /* --- прочитане на глас --- */
