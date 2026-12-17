@@ -171,7 +171,7 @@ function show(...k) {
 }
 addEventListener('popstate', () => { if (!atHome) $('#ft').hidden ? home() : leave(back) });
 let lk = ''; // ключът за бутона „Линк“ горе
-const top1 = k => { lk = k || ''; $('#link').hidden = !lk; $('#hd').hidden = !lk };
+const top1 = k => { lk = k || ''; $('#link').hidden = $('#li').hidden = !lk; $('#hd').hidden = !lk };
 const bars = (b, start) => { atHome = !!start; top1(P?.key); $('#hq').hidden = $('#menu').hidden = !b; $('#ft').hidden = !b };
 
 const UA = navigator.userAgent, IOS = /iPhone|iPad/.test(UA), AND = /Android/.test(UA);
@@ -194,7 +194,7 @@ function home(msg) {
     inApp && el('div', { cls: 'note' }, el('b', {}, 'По-удобно е в ' + (IOS ? 'Safari' : 'Chrome') + '. '), 'Тук микрофонът може да не работи. ',
       AND && location.protocol === 'https:' && !mine() && el('p', {}, el('a', { href: 'intent://' + BASE.slice(8) + '#Intent;scheme=https;package=com.android.chrome;end' }, 'Отвори в Chrome')),
       el('p', {}, IOS ? 'Натисни знака за споделяне или компаса и избери „Отвори в Safari“.' : 'Ако не стане, натисни трите точки горе и избери „Отвори в Chrome“.'), copyBtn(location.href)),
-    size(), !ppl.length && el('p', { cls: 'sm mut' }, 'Вече имаш профил от друг телефон? Отвори личния линк, който си си запазил или запазила.'),
+    size(), !ppl.length && el('div', { cls: 'note' }, el('b', {}, 'Вече си започвал или започвала анкетата? '), 'Например на друг телефон, на компютъра или във Вайбър. Тогава не прави нов профил. Отвори личния си линк от бутона „Линк“. Така отговорите ти остават на едно място.'),
     el('div', { cls: 'card' }, el('h2', {}, 'Къде отиват отговорите?'),
       el('p', {}, 'Заключват се още в телефона и се пазят в база данни. Използва ги алгоритъм, който от тях прави твоя дигитален двойник. Текстът може да се обработи и от външна услуга с изкуствен интелект. Достъп до базата има само този, който поддържа анкетата.'),
       el('p', {}, 'Можеш да промениш или да изтриеш всичко, когато поискаш.'),
@@ -226,8 +226,20 @@ function group(name, o, f) {
 /* Първо само името, после годината и полът. */
 function ask(old = '') {
   const nm = el('input', { type: 'text', id: 'nm', autocomplete: 'off', 'aria-labelledby': 'hi', value: old }), err = el('p', { role: 'alert', cls: 'err' });
-  const f = () => nm.value.trim() ? start(nm.value.trim()) : (err.textContent = 'Напиши името си.'); nm.addEventListener('keydown', e => e.key === 'Enter' && f());
+  const f = () => nm.value.trim() ? twin(nm.value.trim()) : (err.textContent = 'Напиши името си.'); nm.addEventListener('keydown', e => e.key === 'Enter' && f());
   return [el('h1', { id: 'hi' }, 'Как се казваш?'), nm, err, btn('Създай профил и мини към анкетата', 'p full', f)];
+}
+/* Същото име на този телефон: питаме дали не е същият човек, за да не се правят профили „Ева“ и „Ева 2“. */
+const norm = t => t.toLowerCase().replace(/[\d\s.,-]+/g, ' ').trim();
+function twin(name) {
+  const d = LS.get('dd_people', []).map(id => LS.get('dd_' + id)).find(d => d?.name && norm(d.name) === norm(name));
+  if (!d) return start(name);
+  const x = count0(d);
+  bars(false); show(el('h1', {}, `На този телефон вече има профил „${d.name}“`),
+    el('p', {}, x ? `В него има ${x} ${x === 1 ? 'отговор' : 'отговора'}.` : 'В него още няма отговори.'),
+    el('p', {}, 'Ако това си ти, продължи в него. Така всичките ти отговори остават на едно място.'),
+    btn('Това съм аз. Продължи в моя профил', 'p full', () => openP(d.id)),
+    btn('Аз съм друг човек със същото име', 'full c', () => start(name)), btn('Назад', 'full c', () => hello(name)));
 }
 const hello = old => { bars(false); show(ask(old), btn('Назад', 'full c', home)) };
 function start(name) {
@@ -265,6 +277,17 @@ $('#link').onclick = () => {
     btn(navigator.share ? 'Сподели' : 'Прати по Вайбър', 'full c', () => navigator.share ? navigator.share({ text: msg + u }).catch(() => { }) : location.href = 'viber://forward?text=' + encodeURIComponent(msg + u)));
   d.replaceChildren(part('Моят линк', 'С него се връщаш към твоите отговори от всеки телефон. Пази го само за себе си.', BASE + '#' + lk, 'Моят линк към анкетата, само за мен: '),
     part('Покани друг човек', 'С този линк всеки си прави свой профил.', BASE, 'Разкажи за себе си: '), btn('Затвори', 'full p', () => d.close()));
+  stopAll(); d.showModal();
+};
+/* Иконката „i“ до „Линк“: обяснява какво е личният линк. */
+$('#li').onclick = () => {
+  const d = $('#dl');
+  d.replaceChildren(el('div', { cls: 'card' }, el('h2', {}, 'Какво е „Линк“?'),
+    el('p', {}, 'Всеки има свой личен линк. Той е като ключ към твоите отговори.'),
+    el('p', {}, 'С него се връщаш към отговорите си от друг телефон, от компютъра или от друг браузър. Така не се прави нов профил и нищо не се губи.'),
+    el('p', {}, el('b', {}, 'Не го пращай на други. '), 'Който има линка, вижда и може да променя отговорите ти.'),
+    el('p', {}, 'В „Линк“ можеш да го копираш или да си го пратиш, например на себе си във Вайбър. Там има и отделен линк за покана, с който друг човек си прави свой профил.')),
+    btn('Отвори „Линк“', 'full p', () => { d.close(); $('#link').click() }), btn('Затвори', 'full c', () => d.close()));
   stopAll(); d.showModal();
 };
 $('#dl').addEventListener('click', e => e.target === e.currentTarget && e.target.close());
