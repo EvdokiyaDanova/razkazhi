@@ -79,6 +79,7 @@ const same = (x, y) => JSON.stringify(body(x || {})) === JSON.stringify(body(y |
 const dirty = q => !same(P.a[q.id], P.c[q.id]);
 function apply(d, e) {
   if (e.q === '_me') { d.name = e.name; d.year = e.year; d.sex = e.sex; return }
+  if (e.q === '_twin') { const k = new Set((e.items || []).map(x => x.id)); d.tw = [...(d.tw || []).filter(x => !k.has(x.id)), ...(e.items || [])]; return }
   if (d.out.some(x => x.q === e.q)) return; // тук има по-нов отговор, който още не е стигнал
   const clean = same(d.a[e.q], d.c[e.q]), a = e.del ? null : { v: e.v ?? undefined, t: e.t || undefined, mic: e.mic, fix: e.fix, voice: e.voice || undefined, mime: e.mime, parts: e.parts, at: e.at };
   if (a) d.c[e.q] = a; else delete d.c[e.q];
@@ -119,7 +120,7 @@ function commit(q, why) {
     const { v, t } = body(a); if (v != null) { e.v = v; e.label = label(q, a) } if (t) { e.t = t; if (a.mic) e.mic = 1; if (a.fix) e.fix = 1 }
     if (a.voice) { e.voice = a.voice; e.mime = a.mime; e.parts = a.parts } if (q.key && v != null) { e.key = q.key; e.score = q.key[1] === '+' ? v : 4 - v }
   }
-  if (q.sens) e.sens = 1; if (q.hold) e.hold = 1; if (P.c[q.id]) e.why = why || { k: 'fix' };
+  if (q.tw) e.guess = q.tw; if (q.sens) e.sens = 1; if (q.hold) e.hold = 1; if (P.c[q.id]) e.why = why || { k: 'fix' };
   P.out.push(e); if (e.del) delete P.c[q.id]; else P.c[q.id] = { ...a, at: e.at };
   if (q.id === 'r_sens' && e.v === 2) for (const x of Q) if (x.sens && P.a[x.id]) { delete P.a[x.id]; commit(x) } // „изтрийте го“
   save(); sync();
@@ -151,8 +152,13 @@ const mins = q => MIN[q.t] + (q.why ? .5 : 0);
 let Q = [], S = [];
 function build() {
   S = SECTIONS.filter(s => !s.off); const sig = S.map(s => s.id).join(); if (P && P.ns !== sig) { P.ns = sig; P.pos = 0 } // сменят ли се разделите или редът им, мястото се търси наново
+  if (P?.tw?.length) S = [...S, { id: 'twin', n: 'Познава ли те двойникът?', why: TWHY, q: P.tw.map(x => ({ id: 'tw_' + x.id, t: 'one', why: 1, q: x.q, tw: x.g, o: TWOPT })) }];
   Q = S.flatMap((s, n) => s.q.map((q, j) => ({ ...q, s, n, j })));
 }
+/* „Познава ли те двойникът?“: двойникът е отговорил вместо човека, а той казва вярно ли е и поправя. Отговорите на двойника идват от програмата (запис „_twin“). */
+const TWHY = 'Двойникът е отговорил на тези въпроси вместо теб, само по твоите отговори. Кажи вярно ли е. Ако не е, напиши или кажи как би {отговорил|отговорила} ти.';
+const TWOPT = ['Да, така бих {казал|казала}', 'Отчасти', 'Не, не бих {казал|казала} това'];
+const guess = q => q.tw && el('div', { cls: 'card ans' }, el('p', { cls: 'sm mut' }, 'Двойникът казва:'), el('p', { cls: 'pre' }, '„' + q.tw + '“'));
 const A = id => P.a[id] || {};
 const has = a => (Array.isArray(a.v) ? a.v.length > 0 : a.v != null) || !!(a.t || '').trim() || !!a.voice;
 const filled = q => has(A(q.id));
@@ -302,14 +308,19 @@ const was = q => {
   return el('div', { cls: 'note' }, `Този въпрос е обновен. Преди на „${tx(x.q)}“ отговори: ${[v, a.t, a.voice ? 'гласов запис' : ''].filter(Boolean).join('. ')}. Този отговор се пази.`);
 };
 const brief = q => { const a = A(q.id); return [label(q, a), a.t, a.voice ? 'Има гласов запис' : ''].filter(Boolean).join('. ') };
+function twin() { // бутонът за „Познава ли те двойникът?“, докато има неоценени отговори
+  const t = Q.filter(q => q.tw), n = t.filter(q => !filled(q)).length; if (!n) return null;
+  return el('div', { cls: 'note' }, el('b', {}, 'Познава ли те двойникът? '), `Той е отговорил на ${qn(t.length)} вместо теб. Кажи вярно ли е.`, btn(`Оцени отговорите (${n})`, 'p full', () => go(Q.indexOf(t.find(q => !filled(q))))));
+}
 function sections(msg) {
-  stopAll(); bars(false);
+  stopAll(); bars(false); build();
   const pos = P.pos || 0, ahead = Q.findIndex((q, k) => k >= pos && !filled(q)), empty = Q.filter(q => !filled(q)).length, done = count();
   const pend = Q.filter(q => dirty(q) && needs(q)); Q.filter(q => dirty(q) && !needs(q)).forEach(q => commit(q));
   show(
     typeof msg === 'string' && el('div', { cls: 'note' }, msg),
     el('h1', {}, P.name), el('div', { cls: 'bar' }, el('i', { style: `width:${pct()}%` })), el('p', {}, `Отговорени ${done} от ${Q.length}. ${empty ? left(0) + '.' : ''}`), sv(),
     pend.map(q => el('div', { cls: 'note' }, 'Започна да променяш един отговор. ', btn('Довърши промяната', 'full c', () => reason(q, sections)))),
+    twin(),
     !done ? btn('Започни', 'p full', () => go(0))
       : ahead >= 0 ? btn(`Продължи оттам, докъдето стигна (раздел ${Q[ahead].n + 1}, въпрос ${Q[ahead].j + 1})`, 'p full', () => go(ahead)) : null,
     done && empty > 0 && btn(`Отговори на въпросите без отговор (${empty})`, ahead >= 0 ? 'full c' : 'p full', gaps),
@@ -357,7 +368,7 @@ function intro(n) {
 function go(k, m = 'seq') {
   i = k; mode = m; lastQ = m === 'one' ? Q[k].id : null; const q = Q[k], a = { ...A(q.id) }; bars(true); if (m === 'seq') P.pos = k; save(); // мястото „докъдето стигна“ се мести само при поред
   const put = () => { P.a[q.id] = { ...a, at: new Date().toISOString() }; if (!has(a)) delete P.a[q.id]; save(); head() };
-  const kids = [el('h2', { id: 'qt' }, tx(q.q)), q.h && el('p', { cls: 'mut' }, tx(q.h)), was(q), say(q)];
+  const kids = [el('h2', { id: 'qt' }, tx(q.q)), q.h && el('p', { cls: 'mut' }, tx(q.h)), was(q), guess(q), say(q)];
   const o = q.t === 'scale' ? SCALE : q.o;
   if (o) {
     const multi = q.t === 'many', msg = el('p', { role: 'status', cls: 'mut' }, q.max ? `Избери до ${q.max}.` : 'Можеш да избереш повече от едно.');
@@ -376,7 +387,7 @@ function go(k, m = 'seq') {
     kids.push(multi && msg, el('div', { role: multi ? 'group' : 'radiogroup', 'aria-labelledby': 'qt' }, bs), clr); set();
   }
   if (q.t === 'voice') kids.push(recorder(q, a, put), ...text(q, a, put, 'Или го напиши:'));
-  else if (!o || q.why || q.other) kids.push(...text(q, a, put, o ? (q.other ? 'Друг човек (по желание)' : 'Защо? (по желание)') : null));
+  else if (!o || q.why || q.other) kids.push(...text(q, a, put, o ? (q.tw ? tx('Как би {казал|казала} ти? Ако е вярно, не пиши нищо.') : q.other ? 'Друг човек (по желание)' : 'Защо? (по желание)') : null));
   show(kids); head();
 }
 function head() {
@@ -399,7 +410,7 @@ function view(k) {
     label(q, a) && el('p', {}, el('b', {}, q.o || q.t === 'scale' ? 'Избра: ' : ''), label(q, a)),
     a.t && el('p', { cls: 'pre' }, el('b', {}, q.o || q.t === 'scale' ? 'Защо: ' : ''), a.t),
     a.voice && el('p', { cls: 'mut' }, 'Има гласов запис. Чуваш го, като натиснеш „Промени“.')];
-  show(el('h2', { id: 'qt' }, tx(q.q)), q.h && el('p', { cls: 'mut' }, tx(q.h)), was(q), say(q),
+  show(el('h2', { id: 'qt' }, tx(q.q)), q.h && el('p', { cls: 'mut' }, tx(q.h)), was(q), guess(q), say(q),
     el('div', { cls: 'card ans' }, el('div', { cls: 'sm mut' }, 'Твоят отговор'), ans),
     btn(has(a) ? 'Промени отговора' : 'Отговори сега', 'p full', () => { go(k, 'one'); ret = k; head() }));
   head();
