@@ -183,6 +183,7 @@ function home(msg) {
   for (const d of ppl) {
     P = d; build(); const x = count();
     list.push(btn(d.name ? `${x ? 'Продължи' : 'Започни'}: ${d.name}${x ? `, отговорени ${x} от ${Q.length}` : ''}` : 'Започни', 'full p', () => openP(d.id)));
+    if (x && d.name) list.push(btn(ppl.length > 1 ? `Прегледай отговорите: ${d.name}` : 'Прегледай отговорите си', 'full c', () => openP(d.id, true)));
   }
   P = null; top1(ppl.length === 1 && ppl[0].key);
   show(
@@ -218,7 +219,7 @@ function size() {
   const z = d => { const v = Math.min(28, Math.max(17, LS.get('dd_fs', 20) + d)); LS.set('dd_fs', v); document.documentElement.style.setProperty('--fs', v + 'px'); growAll() };
   return el('div', { cls: 'row' }, btn('По-дребни букви', 'c', () => z(-2)), btn('По-едри букви', 'c', () => z(2)));
 }
-function openP(id) { P = LS.get('dd_' + id); history.replaceState(history.state, '', '#' + P.key); build(); if (!P.name) return hello(); sections(); sync().then(() => { if (P?.id === id && M.dataset.s === 'list') sections() }) }
+function openP(id, look) { P = LS.get('dd_' + id); history.replaceState(history.state, '', '#' + P.key); build(); if (!P.name) return hello(); if (look) { lastQ = null; view(0); return sync() } sections(); sync().then(() => { if (P?.id === id && M.dataset.s === 'list') sections() }) }
 function group(name, o, f) {
   const bs = o.map(([v, t], k) => role(btn(t, 'op', () => { bs.forEach((x, j) => x.setAttribute('aria-checked', j === k)); f(v) }), 'radio'));
   return [el('div', { cls: 'lb' }, name), el('div', { role: 'radiogroup', 'aria-label': name }, bs)];
