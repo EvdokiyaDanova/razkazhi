@@ -189,6 +189,7 @@ function home(msg) {
   for (const d of ppl) {
     P = d; build(); const x = count();
     list.push(btn((d.name ? `${x ? 'Продължи' : 'Започни'}: ${d.name}${x ? `, отговорени ${x} от ${Q.length}` : ''}` : 'Започни') + (d.key ? '' : ' (стара проба)'), 'full p', () => openP(d.id)));
+    if (!d.key) list.push(btn(`Изтрий старата проба „${d.name || 'без име'}“ от телефона`, 'full c', () => { if (confirm(`Да изтрия ли старата проба „${d.name || ''}“ само от този телефон? Профилите в базата остават.`)) { drop(d.id); home() } }));
     if (x && d.name) list.push(btn(ppl.length > 1 ? `Прегледай отговорите: ${d.name}` : 'Прегледай отговорите си', 'full c', () => openP(d.id, true)));
   }
   P = null; top1(ppl.length === 1 && ppl[0].key);
