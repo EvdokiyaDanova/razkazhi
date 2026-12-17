@@ -178,7 +178,7 @@ function show(...k) {
 addEventListener('popstate', () => { if (!atHome) $('#ft').hidden ? home() : leave(back) });
 let lk = ''; // ключът за бутона „Линк“ горе
 const top1 = k => { lk = k || ''; $('#link').hidden = $('#li').hidden = !lk; $('#hd').hidden = !lk };
-const bars = (b, start) => { atHome = !!start; top1(P?.key); $('#hq').hidden = $('#menu').hidden = !b; $('#ft').hidden = !b };
+const bars = (b, start) => { atHome = !!start; top1(P?.key); $('#hm').hidden = atHome; $('#hq').hidden = $('#menu').hidden = !b; $('#ft').hidden = !b };
 
 const UA = navigator.userAgent, IOS = /iPhone|iPad/.test(UA), AND = /Android/.test(UA);
 const inApp = /; wv\)|Viber|FBAN|FBAV|Instagram/i.test(UA) || (IOS && !/Safari\//.test(UA));
@@ -339,7 +339,15 @@ function sections(msg) {
     }),
     el('div', { cls: 'note' }, tx('Можеш да поправиш всеки отговор, когато поискаш, дори ако преди не си {казал|казала} истината. Старият отговор се пази, а ти можеш да напишеш защо го поправяш.')),
     size(), btn('Начало', 'full', home),
-    btn('Изтрий всичките ми отговори', 'full del', async () => {
+    btn('Промени името', 'full c', () => {
+      const n = prompt('Как да пише името?', P.name)?.trim(); if (!n || n === P.name) return;
+      P.name = n; P.out.push({ uid: rid(), q: '_me', name: n, year: P.year, sex: P.sex, at: new Date().toISOString() }); save(); sync(); sections(`Името е сменено на „${n}“.`);
+    }),
+    P.key && btn('Махни профила само от този телефон', 'full c', () => {
+      if (!confirm(`Да махна ли „${P.name}“ от този телефон? В базата остава. Ще можеш да го отвориш пак само с личния линк, затова първо го копирай от „Линк“.`)) return;
+      const p = P; P = null; drop(p.id); history.replaceState(null, '', location.pathname); home(`„${p.name}“ е махнат от този телефон. В базата си стои.`);
+    }),
+    btn('Изтрий профила и отговорите от базата', 'full del', async () => {
       if (!confirm('Да изтрия ли всичките ти отговори от базата и от този телефон? Това не може да се отмени.')) return;
       const p = P; await busy; try { await api(await kit(p.key), 'wipe') } catch (e) { if (e.status !== 404) return alert('Няма връзка. Нищо не е изтрито. Опитай пак.') }
       for (const a of Object.values(p.a)) if (a.voice) await vox('del', p.id + a.voice).catch(() => { });
@@ -425,6 +433,7 @@ function after(k) {
 $('#next').onclick = () => leave(() => mode === 'view' ? (i + 1 < Q.length ? view(i + 1) : sections('Прегледа всички въпроси.')) : mode === 'one' ? (ret != null ? view(ret) : toList()) : mode === 'gaps' ? nextGap() : after(i));
 $('#back').onclick = () => leave(back);
 $('#menu').onclick = () => leave(toList);
+$('#hm').onclick = () => leave(() => { P = null; history.replaceState(null, '', location.pathname); home() });
 function finish() {
   bars(false); const n = Q.length - count(); P.pos = 0; save();
   show(el('h1', {}, 'Готово, благодаря!'), el('p', {}, 'Всичко се пази само. Не е нужно да изпращаш нищо.'), sv(), n > 0 && el('p', {}, `Без отговор останаха ${n}. Това не пречи, но можеш да се върнеш към тях сега или друг ден.`), el('p', {}, tx('Ако след време промениш мнението си или искаш да поправиш нещо, отвори същия линк и смени отговора. Старият се пази, а ти можеш да напишеш защо го поправяш.')),

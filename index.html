@@ -26,7 +26,7 @@ button.c{text-align:center}
 .mut{color:var(--mut)}.sm{font-size:.85rem}.full{width:100%;display:block;margin:10px 0}
 header{position:sticky;top:0;z-index:3;background:var(--bg);border-bottom:1px solid var(--soft)}
 header>div{max-width:680px;margin:0 auto;padding:8px 16px}
-.hr{display:flex;gap:10px;align-items:center;justify-content:space-between}.hr button{min-height:48px;padding:6px 14px}#link{margin-left:auto}#li{flex:none;min-width:48px;width:48px;padding:0;border-radius:50%;text-align:center;font:italic 700 1.2rem Georgia,serif}#hs{display:block;margin-top:6px}
+.hr{display:flex;gap:10px;align-items:center;justify-content:space-between}.hr button{min-height:48px;padding:6px 14px}#link{margin-left:auto}#hm{flex:none;min-width:48px;width:48px;padding:0;font-size:1.4rem}#li{flex:none;min-width:48px;width:48px;padding:0;border-radius:50%;text-align:center;font:italic 700 1.2rem Georgia,serif}#hs{display:block;margin-top:6px}
 dialog{border:0;border-radius:18px;padding:6px 14px 10px;width:min(560px,94vw);background:var(--bg);color:inherit}dialog::backdrop{background:#0008}
 .bar{height:10px;border-radius:5px;background:var(--soft);overflow:hidden;margin:6px 0 2px}.bar i{display:block;height:100%;background:var(--acc)}
 footer{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--soft);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
@@ -55,12 +55,12 @@ label,.lb{display:block;margin:14px 0 6px;font-weight:600}audio{width:100%;borde
 </style>
 </head>
 <body>
-<header id="hd" hidden><div><div class="hr"><button id="menu">☰ Всички въпроси</button><button id="link">Линк</button><button id="li" aria-label="Какво е линкът?" title="Какво е линкът?">i</button></div><div id="hq"><b id="hs"></b><div class="bar" role="progressbar" aria-label="Напредък" aria-valuemin="0" aria-valuemax="100" id="bar"><i></i></div><div class="hr sm mut"><span id="hl"></span><span class="sv"></span></div></div></div></header>
+<header id="hd" hidden><div><div class="hr"><button id="hm" aria-label="Начало" title="Начало">⌂</button><button id="menu">☰ Всички въпроси</button><button id="link">Линк</button><button id="li" aria-label="Какво е линкът?" title="Какво е линкът?">i</button></div><div id="hq"><b id="hs"></b><div class="bar" role="progressbar" aria-label="Напредък" aria-valuemin="0" aria-valuemax="100" id="bar"><i></i></div><div class="hr sm mut"><span id="hl"></span><span class="sv"></span></div></div></div></header>
 <main id="m"><p>Зарежда се…</p><p>Ако това не изчезне, телефонът ти е със стар браузър. Обнови Chrome от Play Магазин или помоли близък за помощ.</p></main>
 <dialog id="dl" aria-label="Линк"></dialog>
 <footer id="ft" hidden><div><button class="c" id="back">Назад</button><button class="p" id="next">Напред</button></div></footer>
 <script src="owner.js"></script>
 <script src="questions.js?7"></script>
-<script src="app.js?23"></script>
+<script src="app.js?24"></script>
 </body>
 </html>
