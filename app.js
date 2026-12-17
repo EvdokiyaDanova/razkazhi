@@ -79,6 +79,9 @@ const same = (x, y) => JSON.stringify(body(x || {})) === JSON.stringify(body(y |
 const dirty = q => !same(P.a[q.id], P.c[q.id]);
 function apply(d, e) {
   if (e.q === '_me') { d.name = e.name; d.year = e.year; d.sex = e.sex; return }
+  if (e.q === '_twins') { d.twins = e.items || []; return }
+  if (e.q === '_ask') { (d.asks ??= {})[e.id] = e; return }
+  if (e.q === '_reply') { d.reps = { ...(d.reps || {}), ...Object.fromEntries((e.items || []).map(x => [x.id, x.a])) }; return }
   if (e.q === '_twin') { const k = new Set((e.items || []).map(x => x.id)); d.tw = [...(d.tw || []).filter(x => !k.has(x.id)), ...(e.items || [])]; return }
   if (d.out.some(x => x.q === e.q)) return; // тук има по-нов отговор, който още не е стигнал
   const clean = same(d.a[e.q], d.c[e.q]), a = e.del ? null : { v: e.v ?? undefined, t: e.t || undefined, mic: e.mic, fix: e.fix, voice: e.voice || undefined, mime: e.mime, parts: e.parts, at: e.at };
@@ -192,9 +195,12 @@ function home(msg) {
     if (!d.key) list.push(btn(`Изтрий старата проба „${d.name || 'без име'}“ от телефона`, 'full c', () => { if (confirm(`Да изтрия ли старата проба „${d.name || ''}“ само от този телефон? Профилите в базата остават.`)) { drop(d.id); home() } }));
     if (x && d.name) list.push(btn(ppl.length > 1 ? `Прегледай отговорите: ${d.name}` : 'Прегледай отговорите си', 'full c', () => openP(d.id, true)));
   }
+  const tw = ppl.find(d => d.key && d.twins?.length);
   P = null; top1(ppl.length === 1 && ppl[0].key);
   show(
     typeof msg === 'string' && el('div', { cls: 'note' }, msg), ppl.length ? [el('h1', {}, 'Радвам се да те видя'), list, btn('Създай профил за друг човек', 'full', () => hello())] : ask(),
+    tw && el('div', { cls: 'card' }, el('h2', {}, 'Говори с двойници'), el('p', { cls: 'mut' }, 'Двойникът отговаря само от истинските отговори на човека. Отговорът идва по-късно, не веднага.'),
+      tw.twins.map(t => btn(`Двойникът на ${t.who}`, 'full c', () => { openP(tw.id); chat(t.wid) }))),
     el('p', {}, 'От отговорите ти близките могат да направят програма, която говори като теб. Отговаряй само на каквото искаш.'),
     el('p', {}, 'Натискаш, пишеш или просто говориш. Всичко се запазва само. Спираш, когато искаш, и продължаваш друг ден от същия линк.'),
     el('p', {}, `Цялата е ${span(total())}. Най-важното е в началото.`),
@@ -309,6 +315,24 @@ const was = q => {
   return el('div', { cls: 'note' }, `Този въпрос е обновен. Преди на „${tx(x.q)}“ отговори: ${[v, a.t, a.voice ? 'гласов запис' : ''].filter(Boolean).join('. ')}. Този отговор се пази.`);
 };
 const brief = q => { const a = A(q.id); return [label(q, a), a.t, a.voice ? 'Има гласов запис' : ''].filter(Boolean).join('. ') };
+/* Разговор с двойник: въпросът тръгва като запис „_ask“, отговорът идва по-късно като „_reply“ (пише го Claude от профила на човека, пращат се от програмата). */
+function chat(wid, again) {
+  const t = (P.twins || []).find(x => x.wid === wid); if (!t) return sections();
+  bars(false); const mine = Object.values(P.asks || {}).filter(e => e.wid === wid).sort((a, b) => a.at < b.at ? -1 : 1);
+  const ta = el('textarea', { id: 'cq', 'aria-label': 'Твоят въпрос', placeholder: `Напиши въпрос до двойника на ${t.who}` }), err = el('p', { role: 'alert', cls: 'err' });
+  show(el('h1', {}, `Двойникът на ${t.who}`),
+    el('div', { cls: 'note' }, `Това е програма, не истинският човек. Отговаря само от истинските отговори на ${t.who}. Отговорът не идва веднага: появява се тук по-късно. После ${t.who} вижда въпроса и отговора и казва дали е вярно.`),
+    mine.map(e => el('div', { cls: 'card' }, el('p', { cls: 'pre' }, el('b', {}, 'Ти: '), e.text),
+      P.reps?.[e.id] ? el('p', { cls: 'pre' }, el('b', {}, `Двойникът на ${t.who}: `), P.reps[e.id]) : el('p', { cls: 'mut' }, 'Чака отговор.'))),
+    el('label', { for: 'cq' }, 'Нов въпрос'), ta, err,
+    btn('Изпрати въпроса', 'p full', () => {
+      const text = ta.value.trim(); if (!text) return err.textContent = 'Напиши въпрос.';
+      const e = { uid: rid(), q: '_ask', id: rid().slice(0, 12), wid, who: t.who, text, at: new Date().toISOString() };
+      (P.asks ??= {})[e.id] = e; P.out.push(e); save(); sync(); chat(wid, true);
+    }),
+    btn('Към въпросите', 'full c', () => sections()));
+  if (!again) sync().then(() => { if (P && M.querySelector('#cq') && !$('#cq').value) chat(wid, true) }); // веднъж, за да дойдат новите отговори
+}
 function twinNote() { // бутонът за „Познава ли те двойникът?“, докато има неоценени отговори
   const t = Q.filter(q => q.tw), n = t.filter(q => !filled(q)).length; if (!n) return null;
   return el('div', { cls: 'note' }, el('b', {}, 'Познава ли те двойникът? '), `Той е отговорил на ${qn(t.length)} вместо теб. Кажи вярно ли е.`, btn(`Оцени отговорите (${n})`, 'p full', () => go(Q.indexOf(t.find(q => !filled(q))))));
@@ -323,7 +347,7 @@ function sections(msg) {
     !P.key && el('div', { cls: 'note' }, el('b', {}, 'Този профил е от първата проба. '), 'Той е само на този телефон и отговорите му не стигат до базата. Ако вече имаш профил с личен линк, този можеш да го изтриеш.',
       btn('Изтрий този профил от телефона', 'full c', () => { if (confirm(`Да изтрия ли профила „${P.name}“ само от този телефон? Профилите в базата остават.`)) { drop(P.id); P = null; home() } })),
     pend.map(q => el('div', { cls: 'note' }, 'Започна да променяш един отговор. ', btn('Довърши промяната', 'full c', () => reason(q, sections)))),
-    twinNote(),
+    twinNote(), P.twins?.length && el('div', { cls: 'card' }, el('h2', {}, 'Говори с двойници'), P.twins.map(t => btn(`Двойникът на ${t.who}`, 'full c', () => chat(t.wid)))),
     !done ? btn('Започни', 'p full', () => go(0))
       : ahead >= 0 ? btn(`Продължи оттам, докъдето стигна (раздел ${Q[ahead].n + 1}, въпрос ${Q[ahead].j + 1})`, 'p full', () => go(ahead)) : null,
     done && empty > 0 && btn(`Отговори на въпросите без отговор (${empty})`, ahead >= 0 ? 'full c' : 'p full', gaps),
