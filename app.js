@@ -233,12 +233,12 @@ function group(name, o, f) {
 /* Първо само името, после годината и полът. */
 function ask(old = '') {
   const nm = el('input', { type: 'text', id: 'nm', autocomplete: 'off', 'aria-labelledby': 'hi', value: old }), err = el('p', { role: 'alert', cls: 'err' });
-  const f = () => nm.value.trim() ? twin(nm.value.trim()) : (err.textContent = 'Напиши името си.'); nm.addEventListener('keydown', e => e.key === 'Enter' && f());
+  const f = () => nm.value.trim() ? dupe(nm.value.trim()) : (err.textContent = 'Напиши името си.'); nm.addEventListener('keydown', e => e.key === 'Enter' && f());
   return [el('h1', { id: 'hi' }, 'Как се казваш?'), nm, err, btn('Създай профил и мини към анкетата', 'p full', f)];
 }
 /* Същото име на този телефон: питаме дали не е същият човек, за да не се правят профили „Ева“ и „Ева 2“. */
 const norm = t => t.toLowerCase().replace(/[\d\s.,-]+/g, ' ').trim();
-function twin(name) {
+function dupe(name) {
   const d = LS.get('dd_people', []).map(id => LS.get('dd_' + id)).find(d => d?.name && norm(d.name) === norm(name));
   if (!d) return start(name);
   const x = count0(d);
@@ -308,7 +308,7 @@ const was = q => {
   return el('div', { cls: 'note' }, `Този въпрос е обновен. Преди на „${tx(x.q)}“ отговори: ${[v, a.t, a.voice ? 'гласов запис' : ''].filter(Boolean).join('. ')}. Този отговор се пази.`);
 };
 const brief = q => { const a = A(q.id); return [label(q, a), a.t, a.voice ? 'Има гласов запис' : ''].filter(Boolean).join('. ') };
-function twin() { // бутонът за „Познава ли те двойникът?“, докато има неоценени отговори
+function twinNote() { // бутонът за „Познава ли те двойникът?“, докато има неоценени отговори
   const t = Q.filter(q => q.tw), n = t.filter(q => !filled(q)).length; if (!n) return null;
   return el('div', { cls: 'note' }, el('b', {}, 'Познава ли те двойникът? '), `Той е отговорил на ${qn(t.length)} вместо теб. Кажи вярно ли е.`, btn(`Оцени отговорите (${n})`, 'p full', () => go(Q.indexOf(t.find(q => !filled(q))))));
 }
@@ -320,7 +320,7 @@ function sections(msg) {
     typeof msg === 'string' && el('div', { cls: 'note' }, msg),
     el('h1', {}, P.name), el('div', { cls: 'bar' }, el('i', { style: `width:${pct()}%` })), el('p', {}, `Отговорени ${done} от ${Q.length}. ${empty ? left(0) + '.' : ''}`), sv(),
     pend.map(q => el('div', { cls: 'note' }, 'Започна да променяш един отговор. ', btn('Довърши промяната', 'full c', () => reason(q, sections)))),
-    twin(),
+    twinNote(),
     !done ? btn('Започни', 'p full', () => go(0))
       : ahead >= 0 ? btn(`Продължи оттам, докъдето стигна (раздел ${Q[ahead].n + 1}, въпрос ${Q[ahead].j + 1})`, 'p full', () => go(ahead)) : null,
     done && empty > 0 && btn(`Отговори на въпросите без отговор (${empty})`, ahead >= 0 ? 'full c' : 'p full', gaps),
