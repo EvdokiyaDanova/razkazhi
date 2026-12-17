@@ -188,7 +188,7 @@ function home(msg) {
   const ppl = LS.get('dd_people', []).map(id => LS.get('dd_' + id)).filter(Boolean), list = [];
   for (const d of ppl) {
     P = d; build(); const x = count();
-    list.push(btn(d.name ? `${x ? 'Продължи' : 'Започни'}: ${d.name}${x ? `, отговорени ${x} от ${Q.length}` : ''}` : 'Започни', 'full p', () => openP(d.id)));
+    list.push(btn((d.name ? `${x ? 'Продължи' : 'Започни'}: ${d.name}${x ? `, отговорени ${x} от ${Q.length}` : ''}` : 'Започни') + (d.key ? '' : ' (стара проба)'), 'full p', () => openP(d.id)));
     if (x && d.name) list.push(btn(ppl.length > 1 ? `Прегледай отговорите: ${d.name}` : 'Прегледай отговорите си', 'full c', () => openP(d.id, true)));
   }
   P = null; top1(ppl.length === 1 && ppl[0].key);
@@ -225,7 +225,7 @@ function size() {
   const z = d => { const v = Math.min(28, Math.max(17, LS.get('dd_fs', 20) + d)); LS.set('dd_fs', v); document.documentElement.style.setProperty('--fs', v + 'px'); growAll() };
   return el('div', { cls: 'row' }, btn('По-дребни букви', 'c', () => z(-2)), btn('По-едри букви', 'c', () => z(2)));
 }
-function openP(id, look) { P = LS.get('dd_' + id); history.replaceState(history.state, '', '#' + P.key); build(); if (!P.name) return hello(); if (look) { lastQ = null; view(0); return sync() } sections(); sync().then(() => { if (P?.id === id && M.dataset.s === 'list') sections() }) }
+function openP(id, look) { P = LS.get('dd_' + id); history.replaceState(history.state, '', P.key ? '#' + P.key : BASE); build(); if (!P.name) return hello(); if (look) { lastQ = null; view(0); return sync() } sections(); sync().then(() => { if (P?.id === id && M.dataset.s === 'list') sections() }) }
 function group(name, o, f) {
   const bs = o.map(([v, t], k) => role(btn(t, 'op', () => { bs.forEach((x, j) => x.setAttribute('aria-checked', j === k)); f(v) }), 'radio'));
   return [el('div', { cls: 'lb' }, name), el('div', { role: 'radiogroup', 'aria-label': name }, bs)];
@@ -319,6 +319,8 @@ function sections(msg) {
   show(
     typeof msg === 'string' && el('div', { cls: 'note' }, msg),
     el('h1', {}, P.name), el('div', { cls: 'bar' }, el('i', { style: `width:${pct()}%` })), el('p', {}, `Отговорени ${done} от ${Q.length}. ${empty ? left(0) + '.' : ''}`), sv(),
+    !P.key && el('div', { cls: 'note' }, el('b', {}, 'Този профил е от първата проба. '), 'Той е само на този телефон и отговорите му не стигат до базата. Ако вече имаш профил с личен линк, този можеш да го изтриеш.',
+      btn('Изтрий този профил от телефона', 'full c', () => { if (confirm(`Да изтрия ли профила „${P.name}“ само от този телефон? Профилите в базата остават.`)) { drop(P.id); P = null; home() } })),
     pend.map(q => el('div', { cls: 'note' }, 'Започна да променяш един отговор. ', btn('Довърши промяната', 'full c', () => reason(q, sections)))),
     twinNote(),
     !done ? btn('Започни', 'p full', () => go(0))
@@ -614,7 +616,13 @@ function recorder(q, a, put) {
   del.hidden = !a.voice; return el('div', {}, b, st, au, del);
 }
 
-document.documentElement.style.setProperty('--fs', LS.get('dd_fs', 20) + 'px'); TTS?.getVoices(); enter();
+document.documentElement.style.setProperty('--fs', LS.get('dd_fs', 20) + 'px'); TTS?.getVoices();
+/* Профили от първата проба (14.12.2026, преди базата) нямат ключ и полетата c/out/last: досъздаваме ги, за да не спира кодът. */
+LS.get('dd_people', []).forEach(id => { const d = LS.get('dd_' + id); if (d && (!d.c || !d.out)) LS.set('dd_' + id, { ...d, a: d.a || {}, c: d.c || JSON.parse(JSON.stringify(d.a || {})), out: d.out || [], last: d.last || 0 }) });
+/* Ако нещо все пак се счупи, човекът вижда какво, вместо бутонът просто да не прави нищо. */
+const oops = m => { if (document.getElementById('oops')) return; M.prepend(el('div', { cls: 'note', id: 'oops', role: 'alert' }, el('b', {}, 'Нещо се обърка. '), 'Презареди страницата. Ако пак не става, снимай екрана и го покажи. (' + String(m).slice(0, 160) + ')')) };
+addEventListener('error', e => oops(e.message)); addEventListener('unhandledrejection', e => oops(e.reason?.message || e.reason));
+enter();
 /* Нов личен линк в същия раздел: зареждаме наново. Някои вградени браузъри (Вайбър) пускат hashchange и когато сами сменим адреса при отваряне на човек: тогава не презареждаме, иначе бутонът „Започни“ връща на началото. */
 addEventListener('hashchange', () => { const k = location.hash.slice(1).replace(/^%23/, ''); if (!k ? atHome : k === P?.key) return; location.reload() });
 /* Когато клавиатурата закрива долните бутони (iPhone), те се вдигат над нея. */
